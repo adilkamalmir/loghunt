@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://loghunt.local/schemas/portable-backup.v1.0.0.schema.json",
+  "title": "LogHunt Portable Backup v1.0.0",
+  "description": "Versioned portable export/import schema shared between LogHunt local-first v1 client and optional v2 backend services.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["app", "schemaVersion", "exportedAt", "entries"],
+  "properties": {
+    "app": {
+      "const": "loghunt"
+    },
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/JobSearchEntry"
+      }
+    }
+  },
+  "$defs": {
+    "ActivityCategory": {
+      "type": "string",
+      "enum": [
+        "job_application",
+        "employer_contact",
+        "interview_evaluation",
+        "networking",
+        "job_fair_workshop",
+        "job_bank_registration",
+        "resume_cover_letter",
+        "assessing_opportunities"
+      ]
+    },
+    "ContactMethod": {
+      "type": "string",
+      "enum": [
+        "online_portal",
+        "company_website",
+        "job_bank",
+        "email",
+        "in_person",
+        "phone",
+        "video_call",
+        "self_directed",
+        "other"
+      ]
+    },
+    "ActivityOutcome": {
+      "type": "string",
+      "enum": [
+        "submitted",
+        "waiting",
+        "follow_up_needed",
+        "interview_scheduled",
+        "completed",
+        "offer_received",
+        "not_selected",
+        "no_response"
+      ]
+    },
+    "JobSearchEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "activityDate",
+        "category",
+        "contactMethod",
+        "outcome",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "activityDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "category": {
+          "$ref": "#/$defs/ActivityCategory"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "position": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "contactMethod": {
+          "$ref": "#/$defs/ContactMethod"
+        },
+        "contactMethodDetail": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "contactInfo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "jobUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "outcome": {
+          "$ref": "#/$defs/ActivityOutcome"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "category": {
+                "enum": [
+                  "job_application",
+                  "employer_contact",
+                  "interview_evaluation"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": ["organization", "position"],
+            "properties": {
+              "organization": { "minLength": 1 },
+              "position": { "minLength": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "contactMethod": { "const": "other" }
+            }
+          },
+          "then": {
+            "required": ["contactMethodDetail"],
+            "properties": {
+              "contactMethodDetail": { "minLength": 1 }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
