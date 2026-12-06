@@ -13,7 +13,7 @@ Owns the append-only, tamper-evident, PII-free `SecurityAuditEvent` ledger in it
 |---|---|
 | `PORT` | HTTP listen port (`3003`) |
 | `DATABASE_URL` | Isolated `audit_db` PostgreSQL connection string |
-| `IDENTITY_JWKS_URL` | Ed25519 JWKS endpoint for user & internal service JWTs |
+| `JWKS_URL` | Ed25519 JWKS endpoint for user & internal service JWTs |
 
 ## Verification & Tests
 - `npm run typecheck`

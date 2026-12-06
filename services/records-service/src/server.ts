@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { createTokenVerifier, type AuditEventInput } from '@loghunt/contracts';
+import { createRedactingLogger, createServiceAuditEmitter, createTokenVerifier } from '@loghunt/contracts';
 import { buildRecordsApp } from './app';
 import { PgRecordsRepo } from './db';
 import { createFieldCipher } from './fieldCrypto';
@@ -14,6 +14,8 @@ if (!databaseUrl || !encKeyHex) {
 }
 
 const keyVersion = process.env.RECORDS_ENCRYPTION_KEY_VERSION ?? 'v1';
+const auditServiceUrl = process.env.AUDIT_SERVICE_URL ?? 'http://audit-service:3003';
+const logger = createRedactingLogger('records-service');
 const pool = new Pool({ connectionString: databaseUrl });
 const repo = new PgRecordsRepo(pool);
 const cipher = createFieldCipher({ [keyVersion]: encKeyHex }, keyVersion);
@@ -21,9 +23,12 @@ const verifier = createTokenVerifier({
   jwksUrl: process.env.JWKS_URL ?? 'http://identity-service:3001/.well-known/jwks.json',
 });
 
-const emitAudit = async (_event: AuditEventInput) => {
-  // Handled via audit-service when service token is configured
-};
+const emitAudit = createServiceAuditEmitter({
+  serviceName: 'records-service',
+  auditServiceUrl,
+  privateKeyPem: process.env.ED25519_PRIVATE_KEY_PEM,
+  logger,
+});
 
 const app = buildRecordsApp({
   repo,

@@ -23,9 +23,11 @@ import {
   getTodayLocalDate,
   SIN_PRIVACY_WARNING,
 } from '../domain/validation';
+import type { StorageMode } from '../storage/entryStore';
 
 interface EntryFormProps {
   editingEntry: JobSearchEntry | null;
+  storageMode?: StorageMode;
   onSave: (input: JobSearchEntryInput, existingEntry: JobSearchEntry | null) => Promise<void>;
   onCancelEdit: () => void;
 }
@@ -60,7 +62,12 @@ function entryToFormState(entry: JobSearchEntry): JobSearchEntryInput {
   };
 }
 
-export function EntryForm({ editingEntry, onSave, onCancelEdit }: EntryFormProps) {
+export function EntryForm({
+  editingEntry,
+  storageMode = 'indexeddb',
+  onSave,
+  onCancelEdit,
+}: EntryFormProps) {
   const [form, setForm] = useState<JobSearchEntryInput>(() =>
     editingEntry ? entryToFormState(editingEntry) : emptyFormState(),
   );
@@ -149,7 +156,11 @@ export function EntryForm({ editingEntry, onSave, onCancelEdit }: EntryFormProps
       }
       setErrors({});
     } catch {
-      setSubmitError('Unable to save entry locally. Please try again or download a backup.');
+      setSubmitError(
+        storageMode === 'cloud-api'
+          ? 'Unable to reach Cloud Sync. Your unsaved form text has been preserved—check your connection and retry, or switch to Local-Only mode in Account.'
+          : 'Unable to save entry locally. Please try again or download a backup.',
+      );
     } finally {
       setIsSaving(false);
     }

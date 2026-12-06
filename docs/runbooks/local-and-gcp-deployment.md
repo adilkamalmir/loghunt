@@ -47,6 +47,6 @@ kubectl -n loghunt get networkpolicy
 ```
 
 ## 3. Key Rotation & Incident Response
-- **Field Encryption Key Rotation**: Add `"v2": "<new-base64-32-byte-key>"` to `FIELD_ENCRYPTION_KEYS_JSON`, set `FIELD_ENCRYPTION_ACTIVE_KEY_VERSION=v2`, and roll `records-service`. Existing `"v1"` rows remain readable seamlessly.
+- **Field Encryption Key Rotation**: Update `RECORDS_ENCRYPTION_KEY_HEX` and increment `RECORDS_ENCRYPTION_KEY_VERSION` (e.g., `v2`) in GCP Secret Manager / `.env`, then roll `records-service`. Existing `"v1"` rows remain identifiable by `encryption_key_version`.
 - **Audit Integrity Check**: Sign in as `admin` and trigger **Verify Hash Chain** (`GET /api/v1/admin/audit-events/verify`) to confirm `valid: true`.
 - **Emergency Session Revocation**: Users can click **Sign Out All Devices** (`POST /api/v1/auth/logout-all`) to increment `token_version` and revoke all refresh tokens immediately.

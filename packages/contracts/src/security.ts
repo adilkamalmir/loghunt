@@ -1,6 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import { createRemoteJWKSet, jwtVerify, type JSONWebKeySet, createLocalJWKSet } from 'jose';
+import { createPrivateKey, randomUUID } from 'node:crypto';
+import {
+  createLocalJWKSet,
+  createRemoteJWKSet,
+  jwtVerify,
+  SignJWT,
+  type JSONWebKeySet,
+} from 'jose';
 import pino, { type Logger } from 'pino';
+import type { AuditEventInput } from './audit';
 import {
   serviceJwtClaimsSchema,
   userJwtClaimsSchema,
@@ -87,5 +94,68 @@ export function createTokenVerifier(options: {
       }
       return parsed;
     },
+  };
+}
+
+export function createServiceAuditEmitter(options: {
+  serviceName: string;
+  auditServiceUrl: string;
+  privateKeyPem?: string;
+  kid?: string;
+  logger?: Logger;
+  fetchImpl?: typeof fetch;
+}): (event: AuditEventInput) => Promise<void> {
+  const trimmedKey = options.privateKeyPem?.trim();
+  const privateKey = trimmedKey ? createPrivateKey(trimmedKey) : null;
+  const kid = options.kid ?? 'loghunt-ed25519-v1';
+  const fetchFn = options.fetchImpl ?? fetch;
+
+  if (!privateKey) {
+    options.logger?.warn(
+      { serviceName: options.serviceName },
+      'ED25519_PRIVATE_KEY_PEM not set; remote audit dispatch disabled',
+    );
+  }
+
+  return async (event: AuditEventInput): Promise<void> => {
+    if (!privateKey) {
+      options.logger?.info(
+        { auditEvent: event.eventType, reasonCode: event.reasonCode },
+        'Local audit event (remote dispatch disabled)',
+      );
+      return;
+    }
+
+    try {
+      const token = await new SignJWT({ scope: 'audit:write' })
+        .setProtectedHeader({ alg: 'EdDSA', kid })
+        .setSubject(options.serviceName)
+        .setIssuer('loghunt-identity')
+        .setAudience('audit-service')
+        .setIssuedAt()
+        .setExpirationTime('60s')
+        .sign(privateKey);
+
+      const res = await fetchFn(`${options.auditServiceUrl}/internal/v1/audit-events`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-correlation-id': event.correlationId,
+        },
+        body: JSON.stringify(event),
+      });
+      if (!res.ok) {
+        options.logger?.warn(
+          { status: res.status, auditEvent: event.eventType, reasonCode: event.reasonCode },
+          'Audit service rejected internal audit event',
+        );
+      }
+    } catch {
+      options.logger?.warn(
+        { auditEvent: event.eventType, reasonCode: event.reasonCode },
+        'Failed to dispatch internal audit event',
+      );
+    }
   };
 }

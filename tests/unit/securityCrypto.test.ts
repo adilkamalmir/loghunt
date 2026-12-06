@@ -1,6 +1,9 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { exportJWK } from 'jose';
 import { describe, expect, it } from 'vitest';
 import {
   auditEventInputSchema,
+  createServiceAuditEmitter,
   createTokenVerifier,
   hasPermission,
 } from '@loghunt/contracts';
@@ -114,5 +117,45 @@ describe('Phase 2 Foundational Security & Crypto', () => {
       proxy.forward({ method: 'POST', path: '/v1/entries', headers: {} }),
     ).rejects.toBeInstanceOf(CircuitOpenError);
     expect(calls).toBe(2);
+  });
+
+  it('dispatches signed Ed25519 audit:write service JWTs via createServiceAuditEmitter', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const publicJwk = await exportJWK(publicKey);
+    const verifier = createTokenVerifier({
+      localJwks: { keys: [{ ...publicJwk, kid: 'loghunt-ed25519-v1', alg: 'EdDSA', use: 'sig' }] },
+    });
+
+    let capturedAuth = '';
+    const emit = createServiceAuditEmitter({
+      serviceName: 'records-service',
+      auditServiceUrl: 'http://audit-service:3003',
+      privateKeyPem: privatePem,
+      fetchImpl: (async (_url, init) => {
+        const headers = init?.headers as Record<string, string>;
+        capturedAuth = headers.authorization;
+        return new Response(null, { status: 201 });
+      }) as typeof fetch,
+    });
+
+    await emit({
+      eventType: 'rbac.access.denied',
+      actorId: null,
+      actorRole: 'anonymous',
+      targetResource: 'records:entries',
+      outcome: 'deny',
+      reasonCode: 'unauthorized',
+      sourceService: 'records-service',
+      correlationId: '11111111-1111-4111-8111-111111111111',
+    });
+
+    expect(capturedAuth.startsWith('Bearer ')).toBe(true);
+    const claims = await verifier.verifyServiceToken(
+      capturedAuth.slice('Bearer '.length),
+      'audit-service',
+      'audit:write',
+    );
+    expect(claims.sub).toBe('records-service');
   });
 });

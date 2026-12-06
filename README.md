@@ -49,7 +49,7 @@ npm run test:e2e
 LogHunt v2 preserves v1's zero-account local-first IndexedDB workspace by default and adds optional opt-in encrypted cloud persistence with RBAC:
 
 - **Microservices**: [`services/api-gateway`](services/api-gateway/README.md), [`services/identity-service`](services/identity-service/README.md), [`services/records-service`](services/records-service/README.md), [`services/audit-service`](services/audit-service/README.md), and shared [`packages/contracts`](packages/contracts).
-- **Security & Privacy**: Ed25519 JWKS JWTs, `HttpOnly` rotating refresh cookies, `argon2id` passwords, single-use magic links, optional Google OIDC (`email_verified: true`), AES-256-GCM field encryption, privacy-restricted `admin` role (`403` blocked from claimant job logs), and SHA-256 hash-chained PII-free audit logs.
+- **Security & Privacy**: Ed25519 JWKS JWTs, `HttpOnly` rotating refresh cookies, `scrypt` password hashing, single-use magic links, optional Google OIDC (`email_verified: true`), AES-256-GCM field encryption, privacy-restricted `admin` role (`403` blocked from claimant job logs), and SHA-256 hash-chained PII-free audit logs.
 - **Local Docker Compose Quickstart**:
   ```bash
   cp infra/docker/.env.example infra/docker/.env

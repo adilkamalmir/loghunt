@@ -26,6 +26,7 @@ services:
       RECORDS_SERVICE_URL: http://records-service:3002
       AUDIT_SERVICE_URL: http://audit-service:3003
       JWKS_URL: http://identity-service:3001/.well-known/jwks.json
+      ED25519_PRIVATE_KEY_PEM: ${ED25519_PRIVATE_KEY_PEM:-}
     depends_on:
       - identity-service
       - records-service
@@ -79,6 +80,7 @@ services:
       AUDIT_SERVICE_URL: http://audit-service:3003
       RECORDS_ENCRYPTION_KEY_HEX: ${RECORDS_ENCRYPTION_KEY_HEX:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
       RECORDS_ENCRYPTION_KEY_VERSION: ${RECORDS_ENCRYPTION_KEY_VERSION:-v1}
+      ED25519_PRIVATE_KEY_PEM: ${ED25519_PRIVATE_KEY_PEM:-}
     depends_on:
       records-db:
         condition: service_healthy

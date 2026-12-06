@@ -191,3 +191,16 @@ Task: "T027 [P] [US2] RBAC & OpenAPI contract tests in tests/contract/rbacMatrix
 4. Complete **Phase 5: User Story 3** (`T029`–`T032`) → adds `1.0.0` local-to-cloud migration and 6-year offline exports.
 5. Complete **Phase 6: User Story 4** (`T033`–`T037`) → completes explicit consent, session revocation ("Sign out all devices"), and permanent cross-service account deletion.
 6. Complete **Phase 7: Polish** (`T038`–`T043`) → completes per-service READMEs, ADRs, local/GCP deployment runbook, Docker Compose + GCP Kustomize validation, and full E2E verification.
+
+
+---
+
+## Phase 8: Convergence
+
+- [X] T044 [CRITICAL] Fix microservice Dockerfiles (`services/{api-gateway,identity-service,records-service,audit-service}/Dockerfile`) and workspace TypeScript/ESM build pipeline so root build tooling is available (`tsc` / bundler), `@loghunt/contracts` resolves cleanly in Node 22 runtime, `migrations/` are copied into the builder stage for DB-backed services, and `docker compose -f infra/docker/docker-compose.yml build` succeeds end-to-end per Constitution IV, plan: multi-stage Dockerfiles, T003, T004 (contradicts)
+- [X] T045 [CRITICAL] Fix `infra/docker/Dockerfile.web` so the static web image builds cleanly in Docker Compose without missing workspace manifests or test-only `tsconfig.json` includes per plan: Dockerfile.web, T003, T004 (partial)
+- [X] T046 Wire signed Ed25519 internal service-JWT (`scope: audit:write`) audit event dispatch to `audit-service` in `services/api-gateway/src/server.ts` and `services/records-service/src/server.ts` (with signing key configuration in `infra/docker/docker-compose.yml` and K8s overlays) so production gateway/records denials, SIN rejections, and backup imports are persisted in `audit_db` per FR-009, Constitution V, US2/AC1, US2/AC2, T025 (partial)
+- [X] T047 Add strict `Content-Security-Policy` and `Permissions-Policy` security headers to `infra/docker/nginx.conf` compatible with the Vite SPA, jsPDF blob downloads, and `/api/v1/` proxy per FR-020, Constitution I, plan: infra/docker/nginx.conf, T003 (partial)
+- [X] T048 Update the unbundled consent checkbox notice in `src/components/AuthModal.tsx` to explicitly disclose Canadian storage location (`northamerica-northeast1`, Montreal), 6-year EI retention expectations, and zero third-party sharing or telemetry per FR-017, US4/AC1, T021 (partial)
+- [X] T049 Reconcile service READMEs (`services/*/README.md`), `docs/adr/0003-microservices-and-dual-local-gcp-infra.md`, `docs/adr/0004-ed25519-rbac-and-layered-encryption.md`, `docs/runbooks/local-and-gcp-deployment.md`, and root `README.md` to match the implemented `scrypt` password hashing and exact runtime environment variable names (`JWKS_URL`, `ED25519_PRIVATE_KEY_PEM`, `RECORDS_ENCRYPTION_KEY_HEX`, `RECORDS_ENCRYPTION_KEY_VERSION`) per Constitution VI, T038, T039, T040 (contradicts)
+- [X] T050 Update save-failure error feedback in `src/components/EntryForm.tsx` and `src/App.tsx` to be mode-aware during cloud network outages while preserving unsaved form text per spec: Edge Case (Network loss during cloud session) (partial)

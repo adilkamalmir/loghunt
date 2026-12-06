@@ -4,7 +4,7 @@
 Owns user authentication, explicit privacy consent (`ConsentRecord`), `HttpOnly` rotating refresh-token sessions (`AuthenticatedSession`), single-use verification/reset/magic-link tokens (`AuthToken`), Ed25519 JWT signing + JWKS publication (`/.well-known/jwks.json`), and privacy-restricted admin role management in its isolated `identity_db` PostgreSQL database.
 
 ## Security Invariants
-- Passwords hashed with `argon2id` (`memoryCost: 65536`, `timeCost: 3`, `parallelism: 1`).
+- Passwords hashed with Node built-in `scrypt` (`N: 16384`, `r: 8`, `p: 1`, `keylen: 64`) with per-user 16-byte random salts and `timingSafeEqual` verification.
 - Non-enumerating auth responses on login, password reset, and magic-link requests.
 - Unbundled explicit privacy consent (`consentAccepted: true`) required before cloud registration.
 - Google OIDC PKCE + JWKS ID-token verification strictly requires `email_verified === true`.
@@ -17,9 +17,9 @@ Owns user authentication, explicit privacy consent (`ConsentRecord`), `HttpOnly`
 |---|---|
 | `PORT` | HTTP listen port (`3001`) |
 | `DATABASE_URL` | Isolated `identity_db` PostgreSQL connection string |
-| `JWT_PRIVATE_KEY_PEM` / `JWT_PUBLIC_KEY_PEM` | Ed25519 signing/verification keys |
-| `INTERNAL_SERVICE_PRIVATE_KEY_PEM` | Ed25519 key for `records:purge` & `audit:write` service tokens |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Pluggable SMTP mailer (MailHog locally, Cloud SMTP in GCP) |
+| `ED25519_PRIVATE_KEY_PEM` | PKCS#8 Ed25519 private key for user JWTs & internal service tokens |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Pluggable SMTP mailer (Mailpit locally, Cloud SMTP in GCP) |
+| `APP_BASE_URL` | Public base URL used in verification/reset/magic-link emails |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Optional Google OIDC PKCE credentials |
 | `RECORDS_SERVICE_URL`, `AUDIT_SERVICE_URL` | Internal microservice URLs |
 

@@ -13,13 +13,13 @@ Public ingress edge for LogHunt v2 Cloud Sync APIs (`/api/v1/*`). Enforces TLS t
 ## Environment Variables
 | Variable | Purpose | Default |
 |---|---|---|
-| `PORT` | HTTP listen port | `8080` |
+| `PORT` | HTTP listen port | `3000` |
 | `IDENTITY_SERVICE_URL` | Upstream `identity-service` URL | `http://identity-service:3001` |
 | `RECORDS_SERVICE_URL` | Upstream `records-service` URL | `http://records-service:3002` |
 | `AUDIT_SERVICE_URL` | Upstream `audit-service` URL | `http://audit-service:3003` |
-| `IDENTITY_JWKS_URL` | Ed25519 JWKS endpoint | `http://identity-service:3001/.well-known/jwks.json` |
+| `JWKS_URL` | Ed25519 JWKS endpoint | `http://identity-service:3001/.well-known/jwks.json` |
 | `CORS_ORIGIN` | Allowed browser origin | `http://localhost:8080` |
-| `INTERNAL_SERVICE_PRIVATE_KEY_PEM` | Ed25519 key for internal audit calls | — |
+| `ED25519_PRIVATE_KEY_PEM` | Ed25519 key for internal `audit:write` calls | — |
 
 ## Verification & Tests
 - `npm run typecheck`

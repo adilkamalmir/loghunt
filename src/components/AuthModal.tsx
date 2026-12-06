@@ -339,8 +339,11 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
                 />
                 <span>
                   I explicitly consent (Policy {CONSENT_POLICY_VERSION}) to LogHunt encrypting and
-                  storing my job search records in the cloud. I understand LogHunt never collects or
-                  stores my Social Insurance Number (SIN).
+                  storing my job search records in Canada (<code>northamerica-northeast1</code>,
+                  Montreal) until I delete them, with zero third-party data sharing, zero
+                  telemetry, and no Social Insurance Number (SIN) collection. I can download{' '}
+                  <code>1.0.0</code> portable backups anytime for my 6-year Service Canada EI
+                  retention obligation.
                 </span>
               </label>
               <button
@@ -412,8 +415,10 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
                   className="mt-0.5"
                 />
                 <span>
-                  New account opt-in: I consent (Policy {CONSENT_POLICY_VERSION}) to encrypted
-                  cloud storage without SIN collection.
+                  New account opt-in: I explicitly consent (Policy {CONSENT_POLICY_VERSION}) to
+                  encrypted cloud storage in Canada (<code>northamerica-northeast1</code>, Montreal)
+                  with zero third-party sharing or telemetry, zero SIN collection, and{' '}
+                  <code>1.0.0</code> backup portability for 6-year EI retention.
                 </span>
               </label>
               <button

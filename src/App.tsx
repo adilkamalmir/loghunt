@@ -252,6 +252,7 @@ export function App({ storeOverride }: AppProps = {}) {
           />
           <EntryForm
             editingEntry={editingEntry}
+            storageMode={store?.mode ?? 'indexeddb'}
             onSave={handleSaveEntry}
             onCancelEdit={() => setEditingEntry(null)}
           />

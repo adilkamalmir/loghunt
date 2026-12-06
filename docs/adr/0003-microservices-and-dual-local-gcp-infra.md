@@ -12,7 +12,7 @@
    - `audit-service` (`audit_db`): Append-only SHA-256 hash-chained PII-free security audit ledger.
 2. **Database-per-Service Isolation**: Three separate PostgreSQL 16 databases (`identity_db`, `records_db`, `audit_db`) with no cross-database joins or shared tables.
 3. **Dual Deployment Targets**:
-   - **Local**: `infra/docker/docker-compose.yml` running Nginx (`web`), the 4 Node.js 22 Fastify services, 3 PostgreSQL 16 containers, and MailHog/Mailpit SMTP capture.
+   - **Local**: `infra/docker/docker-compose.yml` running Nginx (`web`), the 4 Node.js 22 Fastify services, 3 PostgreSQL 16 containers, and Mailpit SMTP capture.
    - **GCP**: Kustomize manifests (`infra/k8s/base` + `infra/k8s/overlays/gcp`) targeting **GKE Autopilot** in `northamerica-northeast1` with Cloud SQL (Private IP), Secret Manager CSI mounts, NetworkPolicies (default-deny internal ingress), and ManagedCertificates.
 
 ## Consequences

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --noEmit && node ../../scripts/build-service.mjs",
     "start": "node dist/server.js"
   },
   "dependencies": {

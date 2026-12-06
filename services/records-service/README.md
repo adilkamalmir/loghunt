@@ -15,10 +15,11 @@ Owns encrypted cloud EI job search entries (`CloudJobSearchEntry`) and `1.0.0` p
 |---|---|
 | `PORT` | HTTP listen port (`3002`) |
 | `DATABASE_URL` | Isolated `records_db` PostgreSQL connection string |
-| `FIELD_ENCRYPTION_KEYS_JSON` | Versioned 32-byte AES-256-GCM keyring (`{"v1":"<base64>"}`) |
-| `FIELD_ENCRYPTION_ACTIVE_KEY_VERSION` | Active encryption key version (`v1`) |
-| `IDENTITY_JWKS_URL` | Ed25519 JWKS endpoint |
+| `RECORDS_ENCRYPTION_KEY_HEX` | 32-byte (64 hex chars) AES-256-GCM field encryption key |
+| `RECORDS_ENCRYPTION_KEY_VERSION` | Active encryption key version (`v1`) |
+| `JWKS_URL` | Ed25519 JWKS endpoint |
 | `AUDIT_SERVICE_URL` | Internal `audit-service` URL |
+| `ED25519_PRIVATE_KEY_PEM` | Ed25519 key for internal `audit:write` service tokens |
 
 ## Verification & Tests
 - `npm run typecheck`
