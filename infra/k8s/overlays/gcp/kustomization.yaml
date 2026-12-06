@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ingress-gcp.yaml
+  - secret-provider-class.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/environment: gcp-northamerica-northeast1
+images:
+  - name: loghunt-web
+    newName: northamerica-northeast1-docker.pkg.dev/PROJECT_ID/loghunt/web
+    newTag: 1.0.0
+  - name: loghunt-api-gateway
+    newName: northamerica-northeast1-docker.pkg.dev/PROJECT_ID/loghunt/api-gateway
+    newTag: 1.0.0
+  - name: loghunt-identity-service
+    newName: northamerica-northeast1-docker.pkg.dev/PROJECT_ID/loghunt/identity-service
+    newTag: 1.0.0
+  - name: loghunt-records-service
+    newName: northamerica-northeast1-docker.pkg.dev/PROJECT_ID/loghunt/records-service
+    newTag: 1.0.0
+  - name: loghunt-audit-service
+    newName: northamerica-northeast1-docker.pkg.dev/PROJECT_ID/loghunt/audit-service
+    newTag: 1.0.0

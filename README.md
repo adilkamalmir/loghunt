@@ -35,12 +35,34 @@ npm run test:e2e
 
 ## Architecture & Contracts
 
-- **Data Model**: [specs/001-ei-job-search-log/data-model.md](specs/001-ei-job-search-log/data-model.md)
+- **v1 Data Model**: [specs/001-ei-job-search-log/data-model.md](specs/001-ei-job-search-log/data-model.md)
 - **Portable Backup Schema (`1.0.0`)**: [specs/001-ei-job-search-log/contracts/portable-backup.schema.json](specs/001-ei-job-search-log/contracts/portable-backup.schema.json)
 - **Export & Persistence Contracts**: [specs/001-ei-job-search-log/contracts/audit-export-contract.md](specs/001-ei-job-search-log/contracts/audit-export-contract.md)
+- **v2 Gateway OpenAPI**: [specs/002-cloud-rbac-persistence/contracts/gateway-api.openapi.yaml](specs/002-cloud-rbac-persistence/contracts/gateway-api.openapi.yaml)
+- **v2 Internal Service OpenAPI**: [specs/002-cloud-rbac-persistence/contracts/internal-services.openapi.yaml](specs/002-cloud-rbac-persistence/contracts/internal-services.openapi.yaml)
+- **v2 RBAC Matrix**: [specs/002-cloud-rbac-persistence/contracts/rbac-matrix.md](specs/002-cloud-rbac-persistence/contracts/rbac-matrix.md)
 - **Architecture Decision Records**: [docs/adr/](docs/adr/)
+- **Local & GCP Deployment Runbook**: [docs/runbooks/local-and-gcp-deployment.md](docs/runbooks/local-and-gcp-deployment.md)
+
+## v2 Cloud Sync & Microservice Architecture
+
+LogHunt v2 preserves v1's zero-account local-first IndexedDB workspace by default and adds optional opt-in encrypted cloud persistence with RBAC:
+
+- **Microservices**: [`services/api-gateway`](services/api-gateway/README.md), [`services/identity-service`](services/identity-service/README.md), [`services/records-service`](services/records-service/README.md), [`services/audit-service`](services/audit-service/README.md), and shared [`packages/contracts`](packages/contracts).
+- **Security & Privacy**: Ed25519 JWKS JWTs, `HttpOnly` rotating refresh cookies, `argon2id` passwords, single-use magic links, optional Google OIDC (`email_verified: true`), AES-256-GCM field encryption, privacy-restricted `admin` role (`403` blocked from claimant job logs), and SHA-256 hash-chained PII-free audit logs.
+- **Local Docker Compose Quickstart**:
+  ```bash
+  cp infra/docker/.env.example infra/docker/.env
+  docker compose -f infra/docker/docker-compose.yml up --build
+  ```
+- **GCP GKE Autopilot (`northamerica-northeast1`)**:
+  ```bash
+  kubectl kustomize infra/k8s/overlays/gcp
+  kubectl apply -k infra/k8s/overlays/gcp
+  ```
 
 ## Roadmap
 
-- **v1 (Current)**: Local-first, English-only, responsive desktop & mobile web app with Service Canada Audit PDF/CSV export, 6-year portable JSON backups, and offline PWA support.
+- **v1**: Local-first, English-only, responsive desktop & mobile web app with Service Canada Audit PDF/CSV export, 6-year portable JSON backups, and offline PWA support.
+- **v2 (Current)**: Opt-in encrypted cloud persistence, Email+Password / Magic Link / Google OIDC authentication, two-role RBAC (`claimant`, privacy-restricted `admin`), one-click local-to-cloud migration, and Docker Compose + GCP GKE Autopilot deployment.
 - **v2 (Planned / Optional)**: Microservice + Auth/RBAC cloud-sync backend (per [LogHunt Constitution v1.1.0](.specify/memory/constitution.md)), bilingual English/French support, Quebec Law 25 compliance, and companion mobile apps sharing the `1.0.0` portable backup contract.

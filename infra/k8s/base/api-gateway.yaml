@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: api-gateway
+          image: loghunt-api-gateway:1.0.0
+          ports:
+            - containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            - name: IDENTITY_SERVICE_URL
+              value: http://identity-service:3001
+            - name: RECORDS_SERVICE_URL
+              value: http://records-service:3002
+            - name: AUDIT_SERVICE_URL
+              value: http://audit-service:3003
+            - name: JWKS_URL
+              value: http://identity-service:3001/.well-known/jwks.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 3000
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 3000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+spec:
+  selector:
+    app: api-gateway
+  ports:
+    - port: 3000
+      targetPort: 3000

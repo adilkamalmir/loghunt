@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node", "vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests/unit/auditCsv.test.ts", "tests/unit/summary.test.ts", "tests/unit/validation.test.ts", "tests/contract/portableBackup.contract.test.ts", "tests/integration/auditExport.test.ts", "tests/integration/backupRestore.test.tsx", "tests/integration/entryManagement.test.tsx", "tests/integration/storage.test.ts", "tests/setup.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

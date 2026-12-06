@@ -1,0 +1,35 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: loghunt-managed-cert
+spec:
+  domains:
+    - loghunt.example.ca
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: loghunt-gcp-ingress
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    networking.gke.io/managed-certificates: "loghunt-managed-cert"
+    kubernetes.io/ingress.allow-http: "false"
+spec:
+  rules:
+    - host: loghunt.example.ca
+      http:
+        paths:
+          - path: /api/v1/*
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 3000
+          - path: /*
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

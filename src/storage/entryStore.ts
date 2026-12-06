@@ -2,7 +2,7 @@ import type { JobSearchEntry, WorkspaceMeta } from '../domain/types';
 import { IndexedDbEntryStore } from './indexedDbStore';
 import { MemoryEntryStore } from './memoryStore';
 
-export type StorageMode = 'indexeddb' | 'memory-fallback';
+export type StorageMode = 'indexeddb' | 'memory-fallback' | 'cloud-api';
 
 export interface ImportResult {
   mode: 'merge' | 'replace';

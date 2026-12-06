@@ -1,0 +1,188 @@
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api-gateway
+    networks:
+      - edge-net
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+
+  api-gateway:
+    build:
+      context: ../..
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      PORT: "3000"
+      NODE_ENV: production
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      IDENTITY_SERVICE_URL: http://identity-service:3001
+      RECORDS_SERVICE_URL: http://records-service:3002
+      AUDIT_SERVICE_URL: http://audit-service:3003
+      JWKS_URL: http://identity-service:3001/.well-known/jwks.json
+    depends_on:
+      - identity-service
+      - records-service
+      - audit-service
+    networks:
+      - edge-net
+      - internal-net
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  identity-service:
+    build:
+      context: ../..
+      dockerfile: services/identity-service/Dockerfile
+    environment:
+      PORT: "3001"
+      NODE_ENV: production
+      DATABASE_URL: postgres://${IDENTITY_DB_USER:-identity_user}:${IDENTITY_DB_PASSWORD:-local_identity_dev_pw}@identity-db:5432/identity_db
+      RECORDS_SERVICE_URL: http://records-service:3002
+      AUDIT_SERVICE_URL: http://audit-service:3003
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: no-reply@loghunt.local
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      ED25519_PRIVATE_KEY_PEM: ${ED25519_PRIVATE_KEY_PEM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/v1/auth/google/callback}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks:
+      - internal-net
+      - identity-db-net
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  records-service:
+    build:
+      context: ../..
+      dockerfile: services/records-service/Dockerfile
+    environment:
+      PORT: "3002"
+      NODE_ENV: production
+      DATABASE_URL: postgres://${RECORDS_DB_USER:-records_user}:${RECORDS_DB_PASSWORD:-local_records_dev_pw}@records-db:5432/records_db
+      JWKS_URL: http://identity-service:3001/.well-known/jwks.json
+      AUDIT_SERVICE_URL: http://audit-service:3003
+      RECORDS_ENCRYPTION_KEY_HEX: ${RECORDS_ENCRYPTION_KEY_HEX:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      RECORDS_ENCRYPTION_KEY_VERSION: ${RECORDS_ENCRYPTION_KEY_VERSION:-v1}
+    depends_on:
+      records-db:
+        condition: service_healthy
+    networks:
+      - internal-net
+      - records-db-net
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  audit-service:
+    build:
+      context: ../..
+      dockerfile: services/audit-service/Dockerfile
+    environment:
+      PORT: "3003"
+      NODE_ENV: production
+      DATABASE_URL: postgres://${AUDIT_DB_USER:-audit_user}:${AUDIT_DB_PASSWORD:-local_audit_dev_pw}@audit-db:5432/audit_db
+      JWKS_URL: http://identity-service:3001/.well-known/jwks.json
+    depends_on:
+      audit-db:
+        condition: service_healthy
+    networks:
+      - internal-net
+      - audit-db-net
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  identity-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: identity_db
+      POSTGRES_USER: ${IDENTITY_DB_USER:-identity_user}
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD:-local_identity_dev_pw}
+    volumes:
+      - identity-db-data:/var/lib/postgresql/data
+      - ../../services/identity-service/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${IDENTITY_DB_USER:-identity_user} -d identity_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - identity-db-net
+
+  records-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: records_db
+      POSTGRES_USER: ${RECORDS_DB_USER:-records_user}
+      POSTGRES_PASSWORD: ${RECORDS_DB_PASSWORD:-local_records_dev_pw}
+    volumes:
+      - records-db-data:/var/lib/postgresql/data
+      - ../../services/records-service/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RECORDS_DB_USER:-records_user} -d records_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - records-db-net
+
+  audit-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: audit_db
+      POSTGRES_USER: ${AUDIT_DB_USER:-audit_user}
+      POSTGRES_PASSWORD: ${AUDIT_DB_PASSWORD:-local_audit_dev_pw}
+    volumes:
+      - audit-db-data:/var/lib/postgresql/data
+      - ../../services/audit-service/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AUDIT_DB_USER:-audit_user} -d audit_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - audit-db-net
+
+  mailpit:
+    image: axllent/mailpit:v1.22
+    ports:
+      - "8025:8025"
+    networks:
+      - internal-net
+
+networks:
+  edge-net:
+    driver: bridge
+  internal-net:
+    driver: bridge
+    internal: true
+  identity-db-net:
+    driver: bridge
+    internal: true
+  records-db-net:
+    driver: bridge
+    internal: true
+  audit-db-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  identity-db-data:
+  records-db-data:
+  audit-db-data:

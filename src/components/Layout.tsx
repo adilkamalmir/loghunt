@@ -1,23 +1,43 @@
 import type { ReactNode } from 'react';
+import type { AuthSessionUser } from '../storage/authClient';
 import type { StorageMode } from '../storage/entryStore';
 
 interface LayoutProps {
   storageMode: StorageMode;
   isOffline: boolean;
+  authUser?: AuthSessionUser | null;
+  adminViewOpen?: boolean;
   onOpenExport: () => void;
   onOpenBackup: () => void;
   onOpenGuide: () => void;
+  onOpenAuth?: () => void;
+  onOpenAccount?: () => void;
+  onToggleAdmin?: () => void;
   children: ReactNode;
 }
 
 export function Layout({
   storageMode,
   isOffline,
+  authUser = null,
+  adminViewOpen = false,
   onOpenExport,
   onOpenBackup,
   onOpenGuide,
+  onOpenAuth,
+  onOpenAccount,
+  onToggleAdmin,
   children,
 }: LayoutProps) {
+  const isAdmin = Boolean(authUser?.roles.includes('admin'));
+  const isClaimant = !authUser || authUser.roles.includes('claimant');
+  const modeBadgeLabel =
+    storageMode === 'cloud-api'
+      ? 'Cloud Sync (Encrypted)'
+      : isAdmin && !isClaimant
+        ? 'Admin Console'
+        : 'Local-Only & Private';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -26,7 +46,7 @@ export function Layout({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight text-slate-900">LogHunt</h1>
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
-                Local-Only &amp; Private
+                {modeBadgeLabel}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-slate-600">
@@ -35,20 +55,24 @@ export function Layout({
           </div>
 
           <nav className="flex flex-wrap gap-2" aria-label="Primary actions">
-            <button
-              type="button"
-              onClick={onOpenExport}
-              className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              Audit Export (PDF / CSV)
-            </button>
-            <button
-              type="button"
-              onClick={onOpenBackup}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Backup &amp; Restore
-            </button>
+            {isClaimant && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenExport}
+                  className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                >
+                  Audit Export (PDF / CSV)
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenBackup}
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Backup &amp; Restore
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={onOpenGuide}
@@ -56,6 +80,37 @@ export function Layout({
             >
               EI Guide
             </button>
+            {isAdmin && onToggleAdmin && (
+              <button
+                type="button"
+                onClick={onToggleAdmin}
+                className={`rounded-lg px-3.5 py-2 text-sm font-medium ${
+                  adminViewOpen
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Admin
+              </button>
+            )}
+            {!authUser && onOpenAuth && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="rounded-lg border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+              >
+                Cloud Sync
+              </button>
+            )}
+            {authUser && onOpenAccount && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Account
+              </button>
+            )}
           </nav>
         </div>
       </header>

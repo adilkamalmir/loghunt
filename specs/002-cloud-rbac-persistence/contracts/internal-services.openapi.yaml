@@ -1,0 +1,92 @@
+openapi: 3.1.0
+info:
+  title: LogHunt Internal Zero-Trust Service Contracts
+  version: 1.0.0
+  description: >
+    Internal-only service-to-service contracts authenticated via short-lived (60s)
+    Ed25519 service JWTs (Zero-Trust Internal Networking per Constitution v1.1.0).
+    Never exposed through public Ingress or api-gateway.
+components:
+  securitySchemes:
+    serviceBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived Ed25519 service JWT with explicit aud and scope claims
+paths:
+  /.well-known/jwks.json:
+    get:
+      summary: Public Ed25519 JWKS exposed by identity-service for downstream JWT verification
+      security: []
+      responses:
+        '200':
+          description: JSON Web Key Set
+  /internal/v1/users/{userId}/records:
+    delete:
+      summary: Purge all encrypted EI job search entries owned by userId (records-service; called only by identity-service during FR-019 account deletion)
+      security:
+        - serviceBearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Deleted record count returned
+        '401':
+          description: Missing or invalid service JWT
+        '403':
+          description: Service token missing required scope records:purge
+  /internal/v1/audit-events:
+    post:
+      summary: Append a strictly allow-listed, PII-free security audit event to the SHA-256 hash chain (audit-service)
+      security:
+        - serviceBearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - eventType
+                - actorId
+                - actorRole
+                - targetResource
+                - outcome
+                - reasonCode
+                - sourceService
+                - correlationId
+              properties:
+                eventType:
+                  type: string
+                actorId:
+                  type: string
+                  maxLength: 64
+                actorRole:
+                  type: string
+                  enum: [anonymous, claimant, admin, service]
+                targetResource:
+                  type: string
+                  maxLength: 128
+                outcome:
+                  type: string
+                  enum: [allow, deny]
+                reasonCode:
+                  type: string
+                  maxLength: 64
+                sourceService:
+                  type: string
+                  enum: [api-gateway, identity-service, records-service, audit-service]
+                correlationId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Event appended and hash-chained
+        '400':
+          description: Rejected due to unknown/PII fields or schema violation

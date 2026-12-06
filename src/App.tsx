@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountDrawer } from './components/AccountDrawer';
+import { AdminPanel } from './components/AdminPanel';
 import { AuditExportModal, triggerFileDownload } from './components/AuditExportModal';
+import { AuthModal } from './components/AuthModal';
 import { BackupPanel } from './components/BackupPanel';
 import { EntryForm } from './components/EntryForm';
 import { EntryList } from './components/EntryList';
@@ -9,6 +12,8 @@ import { SummaryBar } from './components/SummaryBar';
 import { computeActivitySummary } from './domain/summary';
 import type { JobSearchEntry, JobSearchEntryInput, WorkspaceMeta } from './domain/types';
 import { deriveBackupReminderState, serializeBackup } from './export/portableBackup';
+import { authClient, type AuthSessionUser } from './storage/authClient';
+import { CloudApiEntryStore } from './storage/cloudApiStore';
 import { createEntryStore, type EntryStore } from './storage/entryStore';
 
 interface AppProps {
@@ -23,6 +28,10 @@ export function App({ storeOverride }: AppProps = {}) {
   const [exportOpen, setExportOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
+  const [adminViewOpen, setAdminViewOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthSessionUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [appError, setAppError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
@@ -49,17 +58,47 @@ export function App({ storeOverride }: AppProps = {}) {
     setWorkspaceMeta(meta);
   }, []);
 
+  const activateAuthenticatedUser = useCallback(
+    async (user: AuthSessionUser) => {
+      setAuthUser(user);
+      if (user.roles.includes('claimant')) {
+        const cloudStore = new CloudApiEntryStore(authClient);
+        setStore(cloudStore);
+        await refreshFromStore(cloudStore);
+        setAdminViewOpen(false);
+      } else {
+        setEntries([]);
+        setAdminViewOpen(true);
+      }
+    },
+    [refreshFromStore],
+  );
+
+  const switchToLocalStore = useCallback(async () => {
+    const localStore = storeOverride ?? (await createEntryStore());
+    setStore(localStore);
+    await refreshFromStore(localStore);
+  }, [storeOverride, refreshFromStore]);
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        if (!storeOverride && authClient.isCloudModeEnabled()) {
+          const restored = await authClient.refresh();
+          if (!active) return;
+          if (restored) {
+            await activateAuthenticatedUser(restored);
+            return;
+          }
+        }
         const activeStore = storeOverride ?? (await createEntryStore());
         if (!active) return;
         setStore(activeStore);
         await refreshFromStore(activeStore);
       } catch {
         if (active) {
-          setAppError('Unable to initialize local workspace storage.');
+          setAppError('Unable to initialize workspace storage.');
         }
       } finally {
         if (active) {
@@ -70,7 +109,7 @@ export function App({ storeOverride }: AppProps = {}) {
     return () => {
       active = false;
     };
-  }, [storeOverride, refreshFromStore]);
+  }, [storeOverride, refreshFromStore, activateAuthenticatedUser]);
 
   const handleSaveEntry = async (
     input: JobSearchEntryInput,
@@ -131,16 +170,62 @@ export function App({ storeOverride }: AppProps = {}) {
     await refreshFromStore(store);
   };
 
+  const handleMigrateLocalToCloud = async () => {
+    const localStore = await createEntryStore();
+    const localEntries = await localStore.listEntries();
+    const cloudStore =
+      store?.mode === 'cloud-api' ? store : new CloudApiEntryStore(authClient);
+    const result = await cloudStore.importEntries(localEntries, 'merge');
+    setStore(cloudStore);
+    await refreshFromStore(cloudStore);
+    return result;
+  };
+
+  const handleSwitchToLocal = async () => {
+    authClient.setCloudModeEnabled(false);
+    setAdminViewOpen(false);
+    await switchToLocalStore();
+  };
+
+  const handleLogout = async () => {
+    await authClient.logout();
+    setAuthUser(null);
+    setAdminViewOpen(false);
+    await switchToLocalStore();
+  };
+
+  const handleLogoutAll = async () => {
+    await authClient.logoutAll();
+    setAuthUser(null);
+    setAdminViewOpen(false);
+    await switchToLocalStore();
+  };
+
+  const handleDeleteAccount = async () => {
+    await authClient.deleteAccount();
+    setAuthUser(null);
+    setAdminViewOpen(false);
+    await switchToLocalStore();
+  };
+
   const backupReminder = deriveBackupReminderState(entries.length, workspaceMeta);
   const summary = useMemo(() => computeActivitySummary(entries), [entries]);
+  const showAdminConsole = Boolean(
+    authUser?.roles.includes('admin') && (adminViewOpen || !authUser.roles.includes('claimant')),
+  );
 
   return (
     <Layout
       storageMode={store?.mode ?? 'indexeddb'}
       isOffline={isOffline}
+      authUser={authUser}
+      adminViewOpen={showAdminConsole}
       onOpenExport={() => setExportOpen(true)}
       onOpenBackup={() => setBackupOpen(true)}
       onOpenGuide={() => setGuideOpen(true)}
+      onOpenAuth={() => setAuthModalOpen(true)}
+      onOpenAccount={() => setAccountDrawerOpen(true)}
+      onToggleAdmin={() => setAdminViewOpen((prev) => !prev)}
     >
       {appError && (
         <div
@@ -153,8 +238,10 @@ export function App({ storeOverride }: AppProps = {}) {
 
       {isLoading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-          Loading your local EI job search log...
+          Loading your EI job search log...
         </div>
+      ) : showAdminConsole && authUser ? (
+        <AdminPanel auth={authClient} currentUserId={authUser.id} />
       ) : (
         <div className="space-y-6">
           <SummaryBar
@@ -194,6 +281,23 @@ export function App({ storeOverride }: AppProps = {}) {
         onClose={() => setBackupOpen(false)}
       />
       <GuidanceDrawer open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <AuthModal
+        open={authModalOpen}
+        auth={authClient}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={activateAuthenticatedUser}
+      />
+      <AccountDrawer
+        open={accountDrawerOpen}
+        user={authUser}
+        storageMode={store?.mode ?? 'indexeddb'}
+        onClose={() => setAccountDrawerOpen(false)}
+        onMigrateLocalToCloud={handleMigrateLocalToCloud}
+        onSwitchToLocal={handleSwitchToLocal}
+        onLogout={handleLogout}
+        onLogoutAll={handleLogoutAll}
+        onDeleteAccount={handleDeleteAccount}
+      />
     </Layout>
   );
 }
