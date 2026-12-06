@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-service
+spec:
+  template:
+    spec:
+      serviceAccountName: loghunt-workload
+      containers:
+        - name: audit-service
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: audit-db-url

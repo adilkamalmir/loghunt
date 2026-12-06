@@ -43,6 +43,7 @@ npm run test:e2e
 - **v2 RBAC Matrix**: [specs/002-cloud-rbac-persistence/contracts/rbac-matrix.md](specs/002-cloud-rbac-persistence/contracts/rbac-matrix.md)
 - **Architecture Decision Records**: [docs/adr/](docs/adr/)
 - **Local & GCP Deployment Runbook**: [docs/runbooks/local-and-gcp-deployment.md](docs/runbooks/local-and-gcp-deployment.md)
+- **GCP `gcloud` Step-by-Step Guide**: [docs/runbooks/gcp-gcloud-deployment.md](docs/runbooks/gcp-gcloud-deployment.md)
 
 ## v2 Cloud Sync & Microservice Architecture
 

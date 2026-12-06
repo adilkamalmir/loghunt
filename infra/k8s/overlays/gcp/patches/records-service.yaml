@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: records-service
+spec:
+  template:
+    spec:
+      serviceAccountName: loghunt-workload
+      containers:
+        - name: records-service
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: RECORDS_ENCRYPTION_KEY_VERSION
+              value: v1
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: records-db-url
+            - name: RECORDS_ENCRYPTION_KEY_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: records-enc-key
+            - name: ED25519_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: ed25519-private-key

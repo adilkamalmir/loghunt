@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  template:
+    spec:
+      serviceAccountName: loghunt-workload
+      containers:
+        - name: api-gateway
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: CORS_ORIGIN
+              value: https://loghunt.example.ca
+            - name: ED25519_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: ed25519-private-key

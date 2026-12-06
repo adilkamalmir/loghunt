@@ -12,6 +12,7 @@ metadata:
   name: loghunt-gcp-ingress
   annotations:
     kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.global-static-ip-name: "loghunt-ip"
     networking.gke.io/managed-certificates: "loghunt-managed-cert"
     kubernetes.io/ingress.allow-http: "false"
 spec:
