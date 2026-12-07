@@ -173,3 +173,10 @@ Task: "T010 [P] [US1] Add unit tests for WelcomePage.tsx in tests/unit/WelcomePa
 - [X] T027 Support completing Google Identity email verification (`oobCode` query parameter and verified-status sync on login/resend) and password updates (`accounts:update` / local hash sync) in `services/identity-service/src/routes/account.ts`, `src/components/AuthModal.tsx`, and `src/App.tsx` per FR-008 (partial)
 - [X] T028 Enable Google Cloud Identity Platform (`identitytoolkit.googleapis.com`), create/bind the API key secret and `APP_BASE_URL=https://34.8.100.239.nip.io` in `infra/k8s/overlays/gcp/patches/identity-service.yaml` and GKE `loghunt` namespace, and roll out updated `identity-service` and `web` containers per US2/AC1 (missing)
 - [X] T029 Add unit/integration tests in `tests/integration/googleIdentityVerification.test.ts` covering Google Identity registration, verification email dispatch, `oobCode` activation, unverified-login blocking, resend, and password change per FR-007 (missing)
+
+---
+
+## Phase 9: Convergence
+
+- [X] T030 Update Google Cloud Identity Platform `notification.sendEmail.callbackUri` in project `sylvan-cycle-424700-c4` from `https://sylvan-cycle-424700-c4.firebaseapp.com/__/auth/action` (which renders `"The selected page mode is invalid."` due to empty `apiKey=`) to `https://adilkamalmir.github.io/loghunt/` so verification email links route directly to LogHunt's `?oobCode=` handler per FR-008 (partial)
+- [X] T031 Auto-submit verification when `?oobCode=` is present on load in `src/components/AuthModal.tsx` and clear the query parameter via `window.history.replaceState` after verification so clicking the verification email link activates the account seamlessly per US2/AC3 (partial)

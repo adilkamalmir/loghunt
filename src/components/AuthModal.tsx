@@ -63,6 +63,38 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const oobCode = params.get('oobCode');
+    if (!oobCode) return;
+
+    let cancelled = false;
+    setBusy(true);
+    setError(null);
+    auth
+      .verifyEmail(oobCode.trim())
+      .then((res) => {
+        if (cancelled) return;
+        setNotice(`${res.message ?? 'Email verified.'} You can now sign in.`);
+        setAwaitingTokenVerify(false);
+        setTab('signin');
+        setToken('');
+        window.history.replaceState({}, '', window.location.pathname);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof ApiClientError ? err.message : 'Verification failed.');
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, auth]);
+
   if (!open) {
     return null;
   }
