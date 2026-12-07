@@ -31,6 +31,8 @@ export const SOURCE_SERVICES = [
 ] as const;
 
 const EMAIL_LIKE_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+const UUID_RESOURCE_RE =
+  /^(?:(?:user|session|entry):)?[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function noPiiText(maxLength: number) {
   return z
@@ -40,7 +42,7 @@ function noPiiText(maxLength: number) {
     .refine((v) => !EMAIL_LIKE_RE.test(v), {
       message: 'Audit event fields must never contain email addresses.',
     })
-    .refine((v) => !containsSinPattern(v), {
+    .refine((v) => UUID_RESOURCE_RE.test(v) || !containsSinPattern(v), {
       message: 'Audit event fields must never contain SIN-like numbers.',
     });
 }

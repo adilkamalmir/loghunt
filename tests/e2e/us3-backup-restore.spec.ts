@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { attachGatewayBridge, signInNewClaimant } from './e2eCloudHelper';
 
 test('US3: download backup, clear all data, restore backup, and idempotent merge', async ({
   page,
 }) => {
+  const bridge = await attachGatewayBridge(page);
   await page.goto('/');
+  await signInNewClaimant(page, bridge, 'us3.e2e@example.ca');
 
   await page.getByLabel(/Employer \/ Organization/i).fill('Northern Logistics');
   await page.getByLabel(/Position Sought/i).fill('Dispatcher');
@@ -20,7 +23,7 @@ test('US3: download backup, clear all data, restore backup, and idempotent merge
   expect(backupPath).toBeTruthy();
   const backupContent = await readFile(backupPath!, 'utf8');
 
-  // Clear all local data
+  // Clear all data
   await page.getByRole('button', { name: /Clear All Local Data/i }).click();
   await page
     .getByRole('dialog', { name: /Clear All Local Data\?/i })

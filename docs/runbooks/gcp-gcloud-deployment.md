@@ -197,6 +197,8 @@ kubectl -n loghunt create secret generic loghunt-gcp-secrets \
 kubectl apply -k infra/k8s/overlays/gcp
 ```
 
+> **SMTP Relay for Email Verification & Magic Links**: Email-based account creation requires email verification before activation. In `infra/k8s/overlays/gcp/patches/identity-service.yaml`, set `MAILER_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_SECURE=true`, and provide `SMTP_USER` / `SMTP_PASS` from Secret Manager before enabling email registration/magic links.
+
 ---
 
 ## 8. Verify Deployment & HTTPS

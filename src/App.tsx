@@ -9,6 +9,7 @@ import { EntryList } from './components/EntryList';
 import { GuidanceDrawer } from './components/GuidanceDrawer';
 import { Layout } from './components/Layout';
 import { SummaryBar } from './components/SummaryBar';
+import { WelcomePage } from './components/WelcomePage';
 import { computeActivitySummary } from './domain/summary';
 import type { JobSearchEntry, JobSearchEntryInput, WorkspaceMeta } from './domain/types';
 import { deriveBackupReminderState, serializeBackup } from './export/portableBackup';
@@ -28,7 +29,15 @@ export function App({ storeOverride }: AppProps = {}) {
   const [exportOpen, setExportOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.has('verifyEmailToken') ||
+      params.has('magicToken') ||
+      params.has('resetToken')
+    );
+  });
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [adminViewOpen, setAdminViewOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthSessionUser | null>(null);
@@ -61,6 +70,10 @@ export function App({ storeOverride }: AppProps = {}) {
   const activateAuthenticatedUser = useCallback(
     async (user: AuthSessionUser) => {
       setAuthUser(user);
+      setAuthModalOpen(false);
+      if (typeof window !== 'undefined' && window.location.search) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
       if (user.roles.includes('claimant')) {
         const cloudStore = new CloudApiEntryStore(authClient);
         setStore(cloudStore);
@@ -74,17 +87,25 @@ export function App({ storeOverride }: AppProps = {}) {
     [refreshFromStore],
   );
 
-  const switchToLocalStore = useCallback(async () => {
-    const localStore = storeOverride ?? (await createEntryStore());
-    setStore(localStore);
-    await refreshFromStore(localStore);
-  }, [storeOverride, refreshFromStore]);
+  const resetToWelcomeGate = useCallback(() => {
+    setAuthUser(null);
+    setAdminViewOpen(false);
+    setStore(storeOverride ?? null);
+    setEntries([]);
+    setWorkspaceMeta(null);
+    setEditingEntry(null);
+  }, [storeOverride]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        if (!storeOverride && authClient.isCloudModeEnabled()) {
+        if (storeOverride) {
+          setStore(storeOverride);
+          await refreshFromStore(storeOverride);
+          return;
+        }
+        if (authClient.isCloudModeEnabled()) {
           const restored = await authClient.refresh();
           if (!active) return;
           if (restored) {
@@ -92,13 +113,13 @@ export function App({ storeOverride }: AppProps = {}) {
             return;
           }
         }
-        const activeStore = storeOverride ?? (await createEntryStore());
-        if (!active) return;
-        setStore(activeStore);
-        await refreshFromStore(activeStore);
+        if (active) {
+          setStore(null);
+          setAuthUser(null);
+        }
       } catch {
         if (active) {
-          setAppError('Unable to initialize workspace storage.');
+          setAppError('Unable to initialize workspace session.');
         }
       } finally {
         if (active) {
@@ -181,44 +202,34 @@ export function App({ storeOverride }: AppProps = {}) {
     return result;
   };
 
-  const handleSwitchToLocal = async () => {
-    authClient.setCloudModeEnabled(false);
-    setAdminViewOpen(false);
-    await switchToLocalStore();
-  };
-
   const handleLogout = async () => {
     await authClient.logout();
-    setAuthUser(null);
-    setAdminViewOpen(false);
-    await switchToLocalStore();
+    resetToWelcomeGate();
   };
 
   const handleLogoutAll = async () => {
     await authClient.logoutAll();
-    setAuthUser(null);
-    setAdminViewOpen(false);
-    await switchToLocalStore();
+    resetToWelcomeGate();
   };
 
   const handleDeleteAccount = async () => {
     await authClient.deleteAccount();
-    setAuthUser(null);
-    setAdminViewOpen(false);
-    await switchToLocalStore();
+    resetToWelcomeGate();
   };
 
   const backupReminder = deriveBackupReminderState(entries.length, workspaceMeta);
   const summary = useMemo(() => computeActivitySummary(entries), [entries]);
+  const isAuthenticated = Boolean(authUser || storeOverride);
   const showAdminConsole = Boolean(
     authUser?.roles.includes('admin') && (adminViewOpen || !authUser.roles.includes('claimant')),
   );
 
   return (
     <Layout
-      storageMode={store?.mode ?? 'indexeddb'}
+      storageMode={store?.mode ?? 'cloud-api'}
       isOffline={isOffline}
       authUser={authUser}
+      isAuthenticated={isAuthenticated}
       adminViewOpen={showAdminConsole}
       onOpenExport={() => setExportOpen(true)}
       onOpenBackup={() => setBackupOpen(true)}
@@ -238,8 +249,13 @@ export function App({ storeOverride }: AppProps = {}) {
 
       {isLoading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-          Loading your EI job search log...
+          Checking session...
         </div>
+      ) : !isAuthenticated ? (
+        <WelcomePage
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenGuide={() => setGuideOpen(true)}
+        />
       ) : showAdminConsole && authUser ? (
         <AdminPanel auth={authClient} currentUserId={authUser.id} />
       ) : (
@@ -291,10 +307,8 @@ export function App({ storeOverride }: AppProps = {}) {
       <AccountDrawer
         open={accountDrawerOpen}
         user={authUser}
-        storageMode={store?.mode ?? 'indexeddb'}
         onClose={() => setAccountDrawerOpen(false)}
         onMigrateLocalToCloud={handleMigrateLocalToCloud}
-        onSwitchToLocal={handleSwitchToLocal}
         onLogout={handleLogout}
         onLogoutAll={handleLogoutAll}
         onDeleteAccount={handleDeleteAccount}

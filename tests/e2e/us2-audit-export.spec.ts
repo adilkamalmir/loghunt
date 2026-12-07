@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { attachGatewayBridge, signInNewClaimant } from './e2eCloudHelper';
 
 test('US2: generate Service Canada audit PDF and CSV with date-range filtering', async ({
   page,
 }) => {
+  const bridge = await attachGatewayBridge(page);
   await page.goto('/');
+  await signInNewClaimant(page, bridge, 'us2.e2e@example.ca');
 
   // Log one entry
   await page.getByLabel(/Employer \/ Organization/i).fill('Harbour Freight Canada');

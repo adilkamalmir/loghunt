@@ -15,14 +15,41 @@ interface AuthModalProps {
   onAuthenticated: (user: AuthSessionUser) => Promise<void> | void;
 }
 
+function readInitialTokenParams(): {
+  tab: AuthTab;
+  token: string;
+  awaitingTokenVerify: boolean;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'signin', token: '', awaitingTokenVerify: false };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const verifyEmailToken = params.get('verifyEmailToken');
+  if (verifyEmailToken) {
+    return { tab: 'register', token: verifyEmailToken, awaitingTokenVerify: true };
+  }
+  const magicToken = params.get('magicToken');
+  if (magicToken) {
+    return { tab: 'magic-link', token: magicToken, awaitingTokenVerify: true };
+  }
+  const resetToken = params.get('resetToken');
+  if (resetToken) {
+    return { tab: 'reset', token: resetToken, awaitingTokenVerify: true };
+  }
+  return { tab: 'signin', token: '', awaitingTokenVerify: false };
+}
+
 export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalProps) {
-  const [tab, setTab] = useState<AuthTab>('signin');
+  const [initialParams] = useState(readInitialTokenParams);
+  const [tab, setTab] = useState<AuthTab>(initialParams.tab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState(initialParams.token);
   const [newPassword, setNewPassword] = useState('');
   const [consentAccepted, setConsentAccepted] = useState(false);
-  const [awaitingTokenVerify, setAwaitingTokenVerify] = useState(false);
+  const [awaitingTokenVerify, setAwaitingTokenVerify] = useState(
+    initialParams.awaitingTokenVerify,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -198,11 +225,11 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-modal-title" className="text-lg font-semibold text-slate-900">
-              Cloud Sync &amp; Account
+              Sign In or Create Account
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Optional encrypted cloud persistence. Local-only mode always remains available without
-              an account.
+              Sign in with a verified account to record and export your Service Canada EI job
+              search activities.
             </p>
           </div>
           <button

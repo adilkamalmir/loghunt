@@ -158,8 +158,8 @@ export function EntryForm({
     } catch {
       setSubmitError(
         storageMode === 'cloud-api'
-          ? 'Unable to reach Cloud Sync. Your unsaved form text has been preserved—check your connection and retry, or switch to Local-Only mode in Account.'
-          : 'Unable to save entry locally. Please try again or download a backup.',
+          ? 'Unable to reach Cloud Sync. Your unsaved form text has been preserved—check your connection and retry.'
+          : 'Unable to save entry. Please try again.',
       );
     } finally {
       setIsSaving(false);

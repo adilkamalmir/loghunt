@@ -39,7 +39,8 @@ const mailer = mailerDisabled
       secure: process.env.SMTP_SECURE === 'true',
     });
 
-const emailVerificationRequired = process.env.EMAIL_VERIFICATION_REQUIRED !== 'false';
+// Email-based account creation always requires email verification before activation (FR-005).
+const emailVerificationRequired = true;
 
 const recordsServiceUrl = process.env.RECORDS_SERVICE_URL ?? 'http://records-service:3002';
 const auditServiceUrl = process.env.AUDIT_SERVICE_URL ?? 'http://audit-service:3003';

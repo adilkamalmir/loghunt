@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { AuthSessionUser } from '../storage/authClient';
-import type { ImportResult, StorageMode } from '../storage/entryStore';
+import type { ImportResult } from '../storage/entryStore';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface AccountDrawerProps {
   open: boolean;
   user: AuthSessionUser | null;
-  storageMode: StorageMode;
   onClose: () => void;
   onMigrateLocalToCloud: () => Promise<ImportResult>;
-  onSwitchToLocal: () => Promise<void>;
   onLogout: () => Promise<void>;
   onLogoutAll: () => Promise<void>;
   onDeleteAccount: () => Promise<void>;
@@ -18,10 +16,8 @@ interface AccountDrawerProps {
 export function AccountDrawer({
   open,
   user,
-  storageMode,
   onClose,
   onMigrateLocalToCloud,
-  onSwitchToLocal,
   onLogout,
   onLogoutAll,
   onDeleteAccount,
@@ -94,12 +90,7 @@ export function AccountDrawer({
                   Cloud Account &amp; Privacy
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
-                  Active storage:{' '}
-                  <strong>
-                    {storageMode === 'cloud-api'
-                      ? 'Cloud Sync (Encrypted)'
-                      : 'Local-Only (IndexedDB)'}
-                  </strong>
+                  Active storage: <strong>Cloud Sync (Encrypted)</strong>
                 </p>
               </div>
               <button
@@ -151,10 +142,10 @@ export function AccountDrawer({
 
             {isClaimant && (
               <div className="space-y-2 rounded-lg border border-slate-200 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">Local &amp; Cloud Sync</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Import Legacy Browser Data</h3>
                 <p className="text-xs text-slate-600">
-                  Import your device&apos;s local IndexedDB entries into your encrypted cloud
-                  account without creating duplicates.
+                  Import any existing browser IndexedDB entries from earlier versions into your
+                  encrypted cloud account without creating duplicates.
                 </p>
                 <div className="flex flex-col gap-2 pt-1">
                   <button
@@ -164,22 +155,6 @@ export function AccountDrawer({
                     className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
                   >
                     Migrate Local Entries to Cloud
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await onSwitchToLocal();
-                        onClose();
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                  >
-                    Switch to Local-Only Mode
                   </button>
                 </div>
               </div>

@@ -1,7 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { VitePWA } from 'vite-plugin-pwa';
 
 const PRODUCTION_CSP = [
   "default-src 'self'",
@@ -33,15 +32,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
     productionCspPlugin(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      manifest: false,
-      includeAssets: ['manifest.webmanifest', 'icons/icon.svg'],
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,webmanifest}'],
-        navigateFallback: '/index.html',
-      },
-    }),
   ],
   preview: {
     headers: {
