@@ -193,47 +193,32 @@ export class AuthClient {
     return (await res.json()) as { message: string };
   }
 
-  async requestMagicLink(input: {
-    email: string;
-    consentAccepted?: boolean;
-    consentPolicyVersion?: string;
-  }): Promise<{ accepted?: boolean; message?: string }> {
-    const res = await fetch(apiUrl('/api/v1/auth/magic-link/request'), {
+  async resendVerificationEmail(email: string): Promise<{ accepted?: boolean; message?: string }> {
+    const res = await fetch(apiUrl('/api/v1/auth/verify-email/resend'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        email: input.email,
-        ...(input.consentAccepted !== undefined
-          ? {
-              consentAccepted: input.consentAccepted,
-              consentPolicyVersion: input.consentPolicyVersion ?? CONSENT_POLICY_VERSION,
-            }
-          : {}),
-      }),
+      body: JSON.stringify({ email }),
     });
     if (!res.ok) {
       throw await parseError(res);
     }
-    return (await res.json()) as { message: string };
+    return (await res.json()) as { accepted?: boolean; message?: string };
   }
 
-  async verifyMagicLink(token: string): Promise<AuthSessionUser> {
-    const res = await fetch(apiUrl('/api/v1/auth/magic-link/verify'), {
+  async changePassword(input: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<{ changed: boolean }> {
+    const res = await this.authorizedFetch('/api/v1/auth/change-password', {
       method: 'POST',
-      credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify(input),
     });
     if (!res.ok) {
       throw await parseError(res);
     }
-    const data = (await res.json()) as { accessToken: string };
-    this.accessToken = data.accessToken;
-    const account = await this.getAccount();
-    this.currentUser = account;
-    this.setCloudModeEnabled(true);
-    return account;
+    return (await res.json()) as { changed: boolean };
   }
 
   getGoogleStartUrl(): string {

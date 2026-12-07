@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  changePasswordSchema,
   CONSENT_POLICY_VERSION,
   hasPermission,
   type AuditEventInput,
   type TokenVerifier,
   type UserJwtClaims,
 } from '@loghunt/contracts';
+import { hashPassword, verifyPassword } from '../crypto';
 import { LastAdminError, type IdentityRepo } from '../db';
 import { clearRefreshCookie } from './auth';
 
@@ -93,6 +95,52 @@ export function registerAccountRoutes(
       correlationId: request.correlationId,
     });
     return reply.code(204).send();
+  });
+
+  app.post('/v1/auth/change-password', { preHandler: selfGuard }, async (request, reply) => {
+    const claims = request.authUser!;
+    const parsed = changePasswordSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: parsed.error.issues[0]?.message ?? 'Invalid password change payload.',
+        code: 'validation_error',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const user = await repo.findUserById(claims.sub);
+    if (!user || !user.passwordHash) {
+      return reply.code(401).send({
+        error: 'Current password verification is not available for this account.',
+        code: 'invalid_credentials',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const currentOk = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
+    if (!currentOk) {
+      return reply.code(401).send({
+        error: 'Current password is incorrect.',
+        code: 'invalid_credentials',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const nextHash = await hashPassword(parsed.data.newPassword);
+    await repo.updatePassword(user.id, nextHash);
+
+    await emitAudit({
+      eventType: 'account.password_changed',
+      actorId: user.id,
+      actorRole: user.roles.includes('admin') ? 'admin' : 'claimant',
+      targetResource: `user:${user.id}`,
+      outcome: 'allow',
+      reasonCode: 'ok',
+      sourceService: 'identity-service',
+      correlationId: request.correlationId,
+    });
+
+    return { changed: true };
   });
 
   app.get('/v1/account', { preHandler: selfGuard }, async (request) => {

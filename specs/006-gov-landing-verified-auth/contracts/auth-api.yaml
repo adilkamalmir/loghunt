@@ -1,0 +1,208 @@
+openapi: 3.1.0
+info:
+  title: LogHunt Authentication & Account Verification API
+  version: 1.1.0
+  description: >
+    Contract for simple email/password registration, pre-activation email verification,
+    sign-in/sign-out, and authenticated password change. Magic-link endpoints are removed.
+servers:
+  - url: /api/v1
+    description: API Gateway public prefix (proxied to identity-service /v1)
+
+paths:
+  /auth/register:
+    post:
+      summary: Register a new user account (pending email verification)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, consentPolicyVersion]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                consentPolicyVersion:
+                  type: string
+      responses:
+        '202':
+          description: Registration accepted; verification email dispatched if eligible
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted:
+                    type: boolean
+                  autoVerified:
+                    type: boolean
+                    const: false
+                  message:
+                    type: string
+        '400':
+          description: Validation error (malformed email, weak password, missing consent)
+        '503':
+          description: Email delivery unavailable or not configured
+
+  /auth/verify-email:
+    post:
+      summary: Verify email address and activate user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  minLength: 16
+      responses:
+        '200':
+          description: Email verified and account activated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verified:
+                    type: boolean
+                    const: true
+        '400':
+          description: Invalid, expired, or already-used verification token
+
+  /auth/verify-email/resend:
+    post:
+      summary: Resend email verification link for an unverified account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Generic acceptance response (non-enumerating)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted:
+                    type: boolean
+                  message:
+                    type: string
+        '400':
+          description: Invalid email format
+        '429':
+          description: Rate limit exceeded for verification resend
+
+  /auth/login:
+    post:
+      summary: Sign in with verified email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+      responses:
+        '200':
+          description: Authenticated session established
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      roles:
+                        type: array
+                        items:
+                          type: string
+                      emailVerified:
+                        type: boolean
+        '401':
+          description: Invalid credentials (generic, non-enumerating)
+        '403':
+          description: Account pending email verification (`email_not_verified`)
+
+  /auth/change-password:
+    post:
+      summary: Change password for currently authenticated user
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                newPassword:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+      responses:
+        '200':
+          description: Password updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changed:
+                    type: boolean
+                    const: true
+        '400':
+          description: New password invalid or matches current password
+        '401':
+          description: Unauthenticated or incorrect current password
+
+  /auth/logout:
+    post:
+      summary: Terminate current authenticated session
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

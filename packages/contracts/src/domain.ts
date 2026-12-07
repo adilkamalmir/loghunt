@@ -260,3 +260,33 @@ export const entriesQuerySchema = z
       });
     }
   });
+
+export const authEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Enter a valid email address.')
+  .max(254)
+  .refine((v) => !containsSinPattern(v), { message: SIN_PRIVACY_WARNING });
+
+export const resendVerificationSchema = z
+  .object({
+    email: authEmailSchema,
+  })
+  .strict();
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required.').max(128),
+    newPassword: z.string().min(12, 'New password must be at least 12 characters.').max(128),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.currentPassword === data.newPassword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['newPassword'],
+        message: 'New password must be different from your current password.',
+      });
+    }
+  });

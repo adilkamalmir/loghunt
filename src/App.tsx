@@ -9,6 +9,7 @@ import { EntryList } from './components/EntryList';
 import { GuidanceDrawer } from './components/GuidanceDrawer';
 import { Layout } from './components/Layout';
 import { SummaryBar } from './components/SummaryBar';
+import { WelcomePage } from './components/WelcomePage';
 import { computeActivitySummary } from './domain/summary';
 import type { JobSearchEntry, JobSearchEntryInput, WorkspaceMeta } from './domain/types';
 import { deriveBackupReminderState, serializeBackup } from './export/portableBackup';
@@ -33,7 +34,6 @@ export function App({ storeOverride }: AppProps = {}) {
     const params = new URLSearchParams(window.location.search);
     return (
       params.has('verifyEmailToken') ||
-      params.has('magicToken') ||
       params.has('resetToken')
     );
   });
@@ -251,12 +251,9 @@ export function App({ storeOverride }: AppProps = {}) {
           Checking session...
         </div>
       ) : !isAuthenticated ? (
-        <AuthModal
-          open
-          inline
-          auth={authClient}
-          onClose={() => {}}
-          onAuthenticated={activateAuthenticatedUser}
+        <WelcomePage
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenGuide={() => setGuideOpen(true)}
         />
       ) : showAdminConsole && authUser ? (
         <AdminPanel auth={authClient} currentUserId={authUser.id} />
@@ -311,6 +308,7 @@ export function App({ storeOverride }: AppProps = {}) {
         user={authUser}
         onClose={() => setAccountDrawerOpen(false)}
         onMigrateLocalToCloud={handleMigrateLocalToCloud}
+        onChangePassword={(input) => authClient.changePassword(input)}
         onLogout={handleLogout}
         onLogoutAll={handleLogoutAll}
         onDeleteAccount={handleDeleteAccount}

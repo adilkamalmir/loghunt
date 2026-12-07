@@ -83,11 +83,10 @@ export function registerGatewayRoutes(
   const publicAuthRoutes = [
     'POST /api/v1/auth/register',
     'POST /api/v1/auth/verify-email',
+    'POST /api/v1/auth/verify-email/resend',
     'POST /api/v1/auth/login',
     'POST /api/v1/auth/password-reset/request',
     'POST /api/v1/auth/password-reset/confirm',
-    'POST /api/v1/auth/magic-link/request',
-    'POST /api/v1/auth/magic-link/verify',
     'GET /api/v1/auth/google/start',
     'GET /api/v1/auth/google/callback',
     'POST /api/v1/auth/refresh',
@@ -115,6 +114,9 @@ export function registerGatewayRoutes(
   );
   app.post('/api/v1/auth/logout-all', { preHandler: selfGuard }, (req, reply) =>
     forward(identityProxy, '/v1/auth/logout-all', req, reply),
+  );
+  app.post('/api/v1/auth/change-password', { preHandler: selfGuard }, (req, reply) =>
+    forward(identityProxy, '/v1/auth/change-password', req, reply),
   );
   app.get('/api/v1/account', { preHandler: selfGuard }, (req, reply) =>
     forward(identityProxy, '/v1/account', req, reply),

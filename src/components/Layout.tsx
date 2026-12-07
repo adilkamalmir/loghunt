@@ -139,7 +139,17 @@ export function Layout({
             LogHunt is a free, open-source utility and is not affiliated with Service Canada or the
             Government of Canada. Not legal advice.
           </span>
-          <span>Retain your EI job search records for 6 years.</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="https://github.com/adilkamalmir/loghunt"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[#26374A] underline underline-offset-2 hover:text-[#1c2a38]"
+            >
+              Source Code
+            </a>
+            <span>Retain your EI job search records for 6 years.</span>
+          </div>
         </div>
       </footer>
     </div>

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   CONSENT_POLICY_VERSION,
   containsSinPattern,
+  resendVerificationSchema,
   SIN_PRIVACY_WARNING,
   type AuditEventInput,
 } from '@loghunt/contracts';
@@ -58,22 +59,6 @@ const passwordResetConfirmSchema = z
   .object({
     token: z.string().min(16).max(256),
     newPassword: z.string().min(12, 'Password must be at least 12 characters.').max(128),
-  })
-  .strict();
-
-const magicLinkRequestSchema = z
-  .object({
-    email: emailSchema,
-    consentAccepted: z.boolean().optional(),
-    consentPolicyVersion: z.string().max(32).optional(),
-  })
-  .strict();
-
-const magicLinkVerifySchema = z
-  .object({
-    token: z.string().min(16).max(256),
-    consentAccepted: z.boolean().optional(),
-    consentPolicyVersion: z.string().max(32).optional(),
   })
   .strict();
 
@@ -187,7 +172,7 @@ export function registerAuthRoutes(
     if (!existing) {
       const userId = randomUUID();
       const passwordHash = await hashPassword(password);
-      const autoVerify = true;
+      const autoVerify = !emailVerificationRequired;
       await repo.createUser({
         id: userId,
         email,
@@ -286,6 +271,80 @@ export function registerAuthRoutes(
     return { verified: true };
   });
 
+  const resendCooldowns = new Map<string, number>();
+
+  app.post('/v1/auth/verify-email/resend', async (request, reply) => {
+    const parsed = resendVerificationSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: parsed.error.issues[0]?.message ?? 'Enter a valid email address.',
+        code: 'validation_error',
+        correlationId: request.correlationId,
+      });
+    }
+
+    if (!mailer.configured) {
+      return reply.code(503).send({
+        error: 'Email delivery is not configured on this server.',
+        code: 'email_not_configured',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const normalizedEmail = parsed.data.email;
+    const now = Date.now();
+    const lastSentAt = resendCooldowns.get(normalizedEmail) ?? 0;
+    if (now - lastSentAt < 30_000) {
+      return reply.code(429).send({
+        error: 'Please wait a moment before requesting another verification email.',
+        code: 'rate_limited',
+        correlationId: request.correlationId,
+      });
+    }
+    resendCooldowns.set(normalizedEmail, now);
+
+    const existing = await repo.findUserByEmail(normalizedEmail);
+    if (existing && existing.status === 'pending_verification' && !existing.emailVerified) {
+      const token = generateOpaqueToken();
+      await repo.createAuthToken({
+        userId: existing.id,
+        purpose: 'email_verification',
+        tokenHash: token.hash,
+        expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+      });
+      const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
+      try {
+        await mailer.send({
+          to: existing.email,
+          subject: 'Verify your LogHunt email address',
+          text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
+          actionUrl: verifyUrl,
+        });
+      } catch {
+        return reply.code(503).send({
+          error: 'Unable to send verification email right now. Please try again later.',
+          code: 'email_delivery_failed',
+          correlationId: request.correlationId,
+        });
+      }
+      await emitAudit({
+        eventType: 'account.verification_resent',
+        actorId: existing.id,
+        actorRole: existing.roles.includes('admin') ? 'admin' : 'claimant',
+        targetResource: `user:${existing.id}`,
+        outcome: 'allow',
+        reasonCode: 'ok',
+        sourceService: 'identity-service',
+        correlationId: request.correlationId,
+      });
+    }
+
+    return reply.code(202).send({
+      accepted: true,
+      message: 'If this account is pending verification, a verification link has been sent.',
+    });
+  });
+
   app.post('/v1/auth/login', async (request, reply) => {
     const parsed = loginSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -299,6 +358,24 @@ export function registerAuthRoutes(
     const user = await repo.findUserByEmail(parsed.data.email);
     const passwordOk =
       user && user.passwordHash ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
+
+    if (user && passwordOk && user.status === 'pending_verification') {
+      await emitAudit({
+        eventType: 'auth.login.failed',
+        actorId: user.id,
+        actorRole: 'anonymous',
+        targetResource: 'auth:login',
+        outcome: 'deny',
+        reasonCode: 'email_not_verified',
+        sourceService: 'identity-service',
+        correlationId: request.correlationId,
+      });
+      return reply.code(403).send({
+        error: 'Please verify your email address before signing in.',
+        code: 'email_not_verified',
+        correlationId: request.correlationId,
+      });
+    }
 
     if (!user || !passwordOk || user.status !== 'active') {
       await emitAudit({
@@ -412,140 +489,6 @@ export function registerAuthRoutes(
       correlationId: request.correlationId,
     });
     return { reset: true };
-  });
-
-  app.post('/v1/auth/magic-link/request', async (request, reply) => {
-    const parsed = magicLinkRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'Enter a valid email address.',
-        code: 'validation_error',
-        correlationId: request.correlationId,
-      });
-    }
-
-    if (!mailer.configured) {
-      return reply.code(503).send({
-        error: 'Magic-link email delivery is not configured on this server. Use Email & Password sign-in.',
-        code: 'email_not_configured',
-        correlationId: request.correlationId,
-      });
-    }
-
-    let user = await repo.findUserByEmail(parsed.data.email);
-    if (!user) {
-      if (parsed.data.consentAccepted !== true) {
-        return reply.code(400).send({
-          error: 'Explicit privacy consent is required to create a new cloud account.',
-          code: 'consent_required',
-          correlationId: request.correlationId,
-        });
-      }
-      user = await repo.createUser({
-        id: randomUUID(),
-        email: parsed.data.email,
-        emailVerified: true,
-        passwordHash: null,
-        googleSub: null,
-        roles: ['claimant'],
-        status: 'active',
-        consent: {
-          policyVersion: parsed.data.consentPolicyVersion ?? CONSENT_POLICY_VERSION,
-          scope: 'cloud_ei_storage',
-        },
-      });
-    }
-
-    if (user.status !== 'disabled') {
-      const token = generateOpaqueToken();
-      await repo.createAuthToken({
-        userId: user.id,
-        purpose: 'magic_link',
-        tokenHash: token.hash,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      });
-      const magicUrl = `${appBaseUrl}/?magicToken=${encodeURIComponent(token.raw)}`;
-      try {
-        await mailer.send({
-          to: user.email,
-          subject: 'Your LogHunt sign-in link',
-          text: `Sign in to LogHunt using this single-use link: ${magicUrl}`,
-          actionUrl: magicUrl,
-        });
-      } catch {
-        return reply.code(503).send({
-          error: 'Unable to send magic-link email right now. Use Email & Password sign-in.',
-          code: 'email_delivery_failed',
-          correlationId: request.correlationId,
-        });
-      }
-      await emitAudit({
-        eventType: 'auth.magic_link.requested',
-        actorId: user.id,
-        actorRole: 'claimant',
-        targetResource: `user:${user.id}`,
-        outcome: 'allow',
-        reasonCode: 'ok',
-        sourceService: 'identity-service',
-        correlationId: request.correlationId,
-      });
-    }
-
-    return reply.code(202).send({
-      message: 'If eligible, a single-use sign-in link has been sent.',
-    });
-  });
-
-  app.post('/v1/auth/magic-link/verify', async (request, reply) => {
-    const parsed = magicLinkVerifySchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'Invalid magic link token.',
-        code: 'validation_error',
-        correlationId: request.correlationId,
-      });
-    }
-    const consumed = await repo.consumeAuthToken(
-      'magic_link',
-      hashOpaqueToken(parsed.data.token),
-    );
-    if (!consumed) {
-      await emitAudit({
-        eventType: 'auth.login.failed',
-        actorId: 'anonymous',
-        actorRole: 'anonymous',
-        targetResource: 'auth:magic_link',
-        outcome: 'deny',
-        reasonCode: 'invalid_or_replayed_token',
-        sourceService: 'identity-service',
-        correlationId: request.correlationId,
-      });
-      return reply.code(401).send({
-        error: 'Sign-in link is invalid, expired, or already used.',
-        code: 'invalid_token',
-        correlationId: request.correlationId,
-      });
-    }
-    await repo.markEmailVerified(consumed.userId);
-    const user = await repo.findUserById(consumed.userId);
-    if (!user || user.status !== 'active') {
-      return reply.code(401).send({
-        error: 'Account is disabled.',
-        code: 'account_disabled',
-        correlationId: request.correlationId,
-      });
-    }
-    await emitAudit({
-      eventType: 'auth.magic_link.consumed',
-      actorId: user.id,
-      actorRole: user.roles.includes('admin') ? 'admin' : 'claimant',
-      targetResource: `user:${user.id}`,
-      outcome: 'allow',
-      reasonCode: 'ok',
-      sourceService: 'identity-service',
-      correlationId: request.correlationId,
-    });
-    return issueSessionResponse(reply, user);
   });
 
   app.get('/v1/auth/google/start', async (request, reply) => {

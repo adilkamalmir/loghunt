@@ -73,7 +73,7 @@ describe('US1 - Multi-Method Auth & Encrypted Cloud EI Records', () => {
     expect((await h.recordsRepo.listAllByOwner(session.user.id))).toHaveLength(1);
   });
 
-  it('supports single-use magic link and blocks replay', async () => {
+  it('disables magic-link endpoints in favor of simple email/password auth', async () => {
     const h = await createCloudTestHarness();
     const reqRes = await h.gatewayApp.inject({
       method: 'POST',
@@ -85,27 +85,15 @@ describe('US1 - Multi-Method Auth & Encrypted Cloud EI Records', () => {
         consentPolicyVersion: '2026-12-v1',
       }),
     });
-    expect(reqRes.statusCode).toBe(202);
+    expect(reqRes.statusCode).toBe(404);
 
-    const email = h.mailer.sent.find((m) => m.to === 'magic@example.ca')!;
-    const magicToken = new URL(email.actionUrl!).searchParams.get('magicToken')!;
-
-    const verify1 = await h.gatewayApp.inject({
+    const verifyRes = await h.gatewayApp.inject({
       method: 'POST',
       url: '/api/v1/auth/magic-link/verify',
       headers: { 'content-type': 'application/json' },
-      payload: JSON.stringify({ token: magicToken }),
+      payload: JSON.stringify({ token: 'some-token-value-123456' }),
     });
-    expect(verify1.statusCode).toBe(200);
-
-    // Replay of same magic link must fail closed
-    const verify2 = await h.gatewayApp.inject({
-      method: 'POST',
-      url: '/api/v1/auth/magic-link/verify',
-      headers: { 'content-type': 'application/json' },
-      payload: JSON.stringify({ token: magicToken }),
-    });
-    expect(verify2.statusCode).toBe(401);
+    expect(verifyRes.statusCode).toBe(404);
   });
 
   it('blocks Google OIDC sign-in when email_verified is false', async () => {

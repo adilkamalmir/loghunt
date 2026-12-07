@@ -6,7 +6,7 @@ import {
   type AuthSessionUser,
 } from '../storage/authClient';
 
-type AuthTab = 'signin' | 'register' | 'magic-link' | 'reset';
+type AuthTab = 'signin' | 'register' | 'reset';
 
 interface AuthModalProps {
   open: boolean;
@@ -29,10 +29,6 @@ function readInitialTokenParams(): {
   if (verifyEmailToken) {
     return { tab: 'register', token: verifyEmailToken, awaitingTokenVerify: true };
   }
-  const magicToken = params.get('magicToken');
-  if (magicToken) {
-    return { tab: 'magic-link', token: magicToken, awaitingTokenVerify: true };
-  }
   const resetToken = params.get('resetToken');
   if (resetToken) {
     return { tab: 'reset', token: resetToken, awaitingTokenVerify: true };
@@ -52,6 +48,7 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
     initialParams.awaitingTokenVerify,
   );
   const [busy, setBusy] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -74,6 +71,7 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
     setTab(next);
     setError(null);
     setNotice(null);
+    setNeedsVerification(false);
     setAwaitingTokenVerify(false);
     setToken('');
   };
@@ -82,13 +80,33 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
     e.preventDefault();
     setError(null);
     setNotice(null);
+    setNeedsVerification(false);
     setBusy(true);
     try {
       const user = await auth.login({ email, password });
       await onAuthenticated(user);
       onClose();
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'email_not_verified') {
+        setNeedsVerification(true);
+      }
       setError(err instanceof ApiClientError ? err.message : 'Unable to sign in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await auth.resendVerificationEmail(email);
+      setNotice(
+        res.message ?? 'If your account is pending verification, a new verification link has been sent.',
+      );
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Unable to resend verification email.');
     } finally {
       setBusy(false);
     }
@@ -138,43 +156,6 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
       setToken('');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Verification failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRequestMagicLink = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setBusy(true);
-    try {
-      const res = await auth.requestMagicLink({
-        email,
-        ...(consentAccepted
-          ? { consentAccepted: true, consentPolicyVersion: CONSENT_POLICY_VERSION }
-          : {}),
-      });
-      setNotice(res.message ?? 'If this email is eligible, a single-use magic link has been sent.');
-      setAwaitingTokenVerify(true);
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to send magic link.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyMagicLink = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    setBusy(true);
-    try {
-      const user = await auth.verifyMagicLink(token.trim());
-      await onAuthenticated(user);
-      onClose();
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Invalid or expired magic link.');
     } finally {
       setBusy(false);
     }
@@ -260,7 +241,6 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
             [
               ['signin', 'Sign In'],
               ['register', 'Create Account'],
-              ['magic-link', 'Magic Link'],
               ['reset', 'Reset Password'],
             ] as const
           ).map(([id, label]) => (
@@ -284,7 +264,29 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
             role="alert"
             className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
           >
-            {error}
+            <p>{error}</p>
+            {needsVerification && email && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleResendVerification}
+                  className="rounded-md bg-[#26374A] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#1c2a38] disabled:opacity-60"
+                >
+                  Resend Verification Email
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('register');
+                    setAwaitingTokenVerify(true);
+                  }}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Enter Verification Token
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -427,81 +429,6 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
                   className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
                 >
                   Verify Email
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-
-        {tab === 'magic-link' && (
-          <div className="mt-4 space-y-4">
-            <form onSubmit={handleRequestMagicLink} className="space-y-3">
-              <div>
-                <label
-                  htmlFor="auth-magic-email"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="auth-magic-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="you@example.ca"
-                />
-              </div>
-              <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  New account opt-in: I explicitly consent (Policy {CONSENT_POLICY_VERSION}) to
-                  encrypted cloud storage in Canada (<code>northamerica-northeast1</code>, Montreal)
-                  with zero third-party sharing or telemetry, zero SIN collection, and{' '}
-                  <code>1.0.0</code> backup portability for 6-year EI retention.
-                </span>
-              </label>
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-              >
-                {busy ? 'Sending...' : 'Send Single-Use Magic Link'}
-              </button>
-            </form>
-
-            {awaitingTokenVerify && (
-              <form
-                onSubmit={handleVerifyMagicLink}
-                className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
-              >
-                <label
-                  htmlFor="auth-magic-token"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Magic Link Token
-                </label>
-                <input
-                  id="auth-magic-token"
-                  type="text"
-                  required
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                  placeholder="Paste magic-link token"
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
-                >
-                  Verify &amp; Sign In
                 </button>
               </form>
             )}

@@ -4,8 +4,8 @@
 Public ingress edge for LogHunt v2 Cloud Sync APIs (`/api/v1/*`). Enforces TLS termination (via Nginx / Ingress), security headers (`@fastify/helmet`), CORS, request body caps (default 1 MB, 5 MB for `/api/v1/backup/import`), tiered rate limiting, correlation-ID propagation (`X-Correlation-Id`), Ed25519 JWKS JWT verification, coarse RBAC pre-checks, and circuit-breaking HTTP proxying (`ResilientServiceProxy`) to internal microservices.
 
 ## Key Responsibilities
-- Public auth proxy: `/api/v1/auth/{register,verify-email,login,password-reset/*,magic-link/*,google/*,refresh}` (tighter rate limit: 20 req/min).
-- Authenticated self/account proxy: `/api/v1/auth/{logout,logout-all}`, `/api/v1/account`.
+- Public auth proxy: `/api/v1/auth/{register,verify-email,verify-email/resend,login,password-reset/*,google/*,refresh}` (tighter rate limit: 30 req/min).
+- Authenticated self/account proxy: `/api/v1/auth/{logout,logout-all,change-password}`, `/api/v1/account`.
 - Claimant-only records & backup proxy (`403` for `admin`): `/api/v1/entries*`, `/api/v1/backup/{export,import}`.
 - Admin-only management & audit proxy (`403` for `claimant`): `/api/v1/admin/{users*,audit-events*}`.
 - Emits signed internal service-JWT audit events (`rbac.access.denied`, `auth.login.failed`) to `audit-service`.

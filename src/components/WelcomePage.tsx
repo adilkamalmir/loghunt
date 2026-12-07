@@ -80,6 +80,14 @@ export function WelcomePage({ onOpenAuth, onOpenGuide }: WelcomePageProps) {
             >
               Read EI Job Search Guide
             </button>
+            <a
+              href="https://github.com/adilkamalmir/loghunt"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-medium text-[#26374A] underline-offset-2 hover:bg-slate-100 hover:underline"
+            >
+              View Source Code (GitHub)
+            </a>
           </div>
         </div>
       </div>

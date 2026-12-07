@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { AuthSessionUser } from '../storage/authClient';
 import type { ImportResult } from '../storage/entryStore';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -8,6 +8,10 @@ interface AccountDrawerProps {
   user: AuthSessionUser | null;
   onClose: () => void;
   onMigrateLocalToCloud: () => Promise<ImportResult>;
+  onChangePassword?: (input: {
+    currentPassword: string;
+    newPassword: string;
+  }) => Promise<{ changed: boolean }>;
   onLogout: () => Promise<void>;
   onLogoutAll: () => Promise<void>;
   onDeleteAccount: () => Promise<void>;
@@ -18,6 +22,7 @@ export function AccountDrawer({
   user,
   onClose,
   onMigrateLocalToCloud,
+  onChangePassword,
   onLogout,
   onLogoutAll,
   onDeleteAccount,
@@ -26,6 +31,9 @@ export function AccountDrawer({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -69,6 +77,37 @@ export function AccountDrawer({
       onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to delete cloud account.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasswordChangeSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onChangePassword) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (newPassword.length < 12) {
+      setErrorMessage('New password must be at least 12 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMessage('New password and confirmation do not match.');
+      return;
+    }
+    if (currentPassword === newPassword) {
+      setErrorMessage('New password must be different from your current password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onChangePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setStatusMessage('Password updated successfully.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to change password.');
     } finally {
       setBusy(false);
     }
@@ -158,6 +197,72 @@ export function AccountDrawer({
                   </button>
                 </div>
               </div>
+            )}
+
+            {onChangePassword && (
+              <form
+                onSubmit={handlePasswordChangeSubmit}
+                className="space-y-3 rounded-lg border border-slate-200 p-4"
+              >
+                <h3 className="text-sm font-semibold text-slate-900">Change Password</h3>
+                <div>
+                  <label
+                    htmlFor="account-current-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Current Password
+                  </label>
+                  <input
+                    id="account-current-password"
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="account-new-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    New Password (min 12 chars)
+                  </label>
+                  <input
+                    id="account-new-password"
+                    type="password"
+                    required
+                    minLength={12}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="account-confirm-new-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="account-confirm-new-password"
+                    type="password"
+                    required
+                    minLength={12}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-lg bg-[#26374A] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#1c2a38] disabled:opacity-60"
+                >
+                  {busy ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
             )}
 
             <div className="space-y-2 rounded-lg border border-slate-200 p-4">
