@@ -94,3 +94,10 @@ description: "Task list for GitHub Pages Publishing & Cloud Backend Separation"
 1. **MVP (Phase 1–3)**: Complete `T001`–`T005` to get automated GitHub Pages publishing working.
 2. **Cloud Connectivity (Phase 4)**: Complete `T006`–`T008` to connect the published frontend to Google Cloud.
 3. **Documentation & Verification (Phase 5–6)**: Complete `T009`–`T011` and run `quickstart.md` validation before rollout.
+
+---
+
+## Phase 7: Convergence
+
+- [X] T012 Update `.github/workflows/deploy-pages.yml` to default `VITE_BASE_PATH` to `/` for `https://loghunt.github.io` per FR-003 (partial)
+- [X] T013 [P] Update `services/api-gateway/src/app.ts` and `README.md` to reference `https://loghunt.github.io` as the published GitHub Pages origin per FR-005 and FR-007 (partial)

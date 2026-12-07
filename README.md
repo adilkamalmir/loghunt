@@ -81,6 +81,6 @@ LogHunt separates its static web frontend from its cloud-hosted backend microser
 1. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
 2. In **Settings → Secrets and variables → Actions → Variables**, configure:
    - `VITE_API_BASE_URL`: Your Google Cloud `api-gateway` HTTPS URL (optional for local-first offline mode).
-   - `VITE_BASE_PATH`: Subpath for GitHub Pages (defaults to `/<repo-name>/`; set to `/` if using a custom domain).
-3. On the Google Cloud `api-gateway` service, set `CORS_ALLOWED_ORIGINS` to your GitHub Pages origin (e.g., `https://<username>.github.io`).
+   - `VITE_BASE_PATH`: Subpath for GitHub Pages (defaults to `/` for `https://loghunt.github.io`).
+3. On the Google Cloud `api-gateway` service, set `CORS_ALLOWED_ORIGINS` to `https://loghunt.github.io`.
 4. Push to `main` (or run **Deploy Frontend to GitHub Pages** manually) to publish.

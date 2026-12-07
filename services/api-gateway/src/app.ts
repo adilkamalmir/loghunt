@@ -50,7 +50,7 @@ export function buildGatewayApp(deps: GatewayAppDeps): FastifyInstance {
   app.register(helmet, {
     contentSecurityPolicy: false,
   });
-  const rawCors = deps.corsOrigin ?? process.env.CORS_ALLOWED_ORIGINS ?? 'http://localhost:8080';
+  const rawCors = deps.corsOrigin ?? process.env.CORS_ALLOWED_ORIGINS ?? 'https://loghunt.github.io,http://localhost:8080';
   const parsedOrigins = rawCors
     .split(',')
     .map((o) => o.trim())
