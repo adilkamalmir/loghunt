@@ -3,7 +3,7 @@ import http from 'node:http';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const LOGHUNT_GATEWAY_URL = process.env.LOGHUNT_GATEWAY_URL ?? 'https://34.8.100.239.nip.io';
-const INBOUND_EMAIL_WEBHOOK_SECRET = process.env.INBOUND_EMAIL_WEBHOOK_SECRET ?? '';
+const INBOUND_EMAIL_WEBHOOK_SECRET = (process.env.INBOUND_EMAIL_WEBHOOK_SECRET ?? '').trim();
 const GMAIL_PUBSUB_TOPIC =
   process.env.GMAIL_PUBSUB_TOPIC ?? 'projects/sylvan-cycle-424700-c4/topics/loghunt-gmail-inbound';
 const GMAIL_CLIENT_ID = process.env.GMAIL_CLIENT_ID ?? '';
