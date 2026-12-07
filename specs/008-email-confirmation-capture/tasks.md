@@ -141,3 +141,12 @@ Task: "T011 [P] [US1] Add cloud API client methods in src/storage/cloudClient.ts
 - [X] T024 Implement a concrete inbound email bridge/adapter and deployment runbook (supporting Gmail API + Cloud Pub/Sub push or transactional SMTP inbound provider forwarding to `POST /api/v1/inbound/email`) in `infra/` and `docs/runbooks/` per plan: Inbound Email Transport (missing)
 - [X] T025 Add per-alias (`recipientAlias`) rate-limiting key/enforcement alongside per-IP rate limiting on `POST /api/v1/inbound/email` in `services/api-gateway/src/routes.ts` per FR-008 / T013 (partial)
 - [X] T026 Align `specs/008-email-confirmation-capture/contracts/inbound-email-api.openapi.yaml` paths (`/api/v1/...`) with `services/api-gateway/src/routes.ts` per Constitution VI (partial)
+
+---
+
+## Phase 8: Convergence
+
+- [X] T027 Add OAuth2 refresh-token exchange (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`) and in-memory access-token caching to `infra/inbound-email-bridge/gmail-pubsub-handler.mjs` per plan: Inbound Email Transport / T024 (partial)
+- [X] T028 Add authenticated `POST /renew-watch` endpoint (protected by `X-LogHunt-Inbound-Secret`) in `infra/inbound-email-bridge/gmail-pubsub-handler.mjs` calling Gmail `users.watch()` on `projects/sylvan-cycle-424700-c4/topics/loghunt-gmail-inbound` per T024 / runbook (missing)
+- [X] T029 Update `docs/runbooks/inbound-email-forwarding.md` with exact `gcloud scheduler jobs create http` and OAuth refresh secret commands for `loghunt-inbound-bridge` per Constitution VI (partial)
+- [X] T030 Deploy updated `loghunt-inbound-bridge` to Cloud Run, enable `gmail.googleapis.com` & `cloudscheduler.googleapis.com`, configure Gmail OAuth secrets (when provided), and create the 6-day Cloud Scheduler renewal job per T024 (missing)

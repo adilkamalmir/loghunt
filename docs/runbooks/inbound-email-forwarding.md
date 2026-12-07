@@ -26,14 +26,32 @@ This runbook connects real incoming forwarded emails to LogHunt's `POST /api/v1/
      --set-secrets="INBOUND_EMAIL_WEBHOOK_SECRET=loghunt-inbound-email-secret:latest"
    ```
 
-3. **Attach Push Subscription & 7-Day `users.watch()` Renewal**:
+3. **Attach Push Subscription, Set OAuth Refresh Credentials & 6-Day `users.watch()` Renewal**:
    ```bash
    export BRIDGE_URL=$(gcloud run services describe loghunt-inbound-bridge --region="$REGION" --format='value(status.url)')
    gcloud pubsub subscriptions create loghunt-gmail-inbound-sub \
      --topic=loghunt-gmail-inbound \
      --push-endpoint="${BRIDGE_URL}/"
+
+   # Store Gmail OAuth refresh credentials and attach to loghunt-inbound-bridge
+   printf '%s' "$GMAIL_CLIENT_ID" | gcloud secrets create loghunt-gmail-client-id --data-file=-
+   printf '%s' "$GMAIL_CLIENT_SECRET" | gcloud secrets create loghunt-gmail-client-secret --data-file=-
+   printf '%s' "$GMAIL_REFRESH_TOKEN" | gcloud secrets create loghunt-gmail-refresh-token --data-file=-
+
+   gcloud run services update loghunt-inbound-bridge --region="$REGION" \
+     --set-secrets="INBOUND_EMAIL_WEBHOOK_SECRET=loghunt-inbound-email-secret:latest,GMAIL_CLIENT_ID=loghunt-gmail-client-id:latest,GMAIL_CLIENT_SECRET=loghunt-gmail-client-secret:latest,GMAIL_REFRESH_TOKEN=loghunt-gmail-refresh-token:latest"
+
+   # Trigger initial users.watch() and schedule renewal every 6 days
+   export INBOUND_SECRET=$(gcloud secrets versions access latest --secret=loghunt-inbound-email-secret)
+   curl -X POST "${BRIDGE_URL}/renew-watch" -H "X-LogHunt-Inbound-Secret: ${INBOUND_SECRET}"
+
+   gcloud scheduler jobs create http loghunt-gmail-watch-renew \
+     --location="$REGION" \
+     --schedule="0 0 */6 * *" \
+     --uri="${BRIDGE_URL}/renew-watch" \
+     --http-method=POST \
+     --headers="X-LogHunt-Inbound-Secret=${INBOUND_SECRET}"
    ```
-   Call Gmail API `users.watch()` specifying `topicName: "projects/sylvan-cycle-424700-c4/topics/loghunt-gmail-inbound"` and schedule a Cloud Scheduler job every 6 days to renew the watch.
 
 ## Option B — Custom Domain SMTP Inbound (Postmark / SendGrid / Mailgun)
 
