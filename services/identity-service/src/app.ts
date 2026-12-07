@@ -29,6 +29,7 @@ export interface IdentityAppDeps {
   purgeUserRecords?: (userId: string, correlationId: string) => Promise<void>;
   appBaseUrl?: string;
   isProd?: boolean;
+  emailVerificationRequired?: boolean;
   googleOidc?: GoogleOidcProvider;
   extraRoutes?: (
     app: FastifyInstance,
@@ -82,6 +83,7 @@ export async function buildIdentityApp(deps: IdentityAppDeps): Promise<FastifyIn
     emitAudit,
     appBaseUrl: deps.appBaseUrl ?? 'http://localhost:8080',
     isProd,
+    emailVerificationRequired: deps.emailVerificationRequired ?? true,
     googleOidc: deps.googleOidc,
   });
 

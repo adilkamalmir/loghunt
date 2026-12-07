@@ -1,10 +1,10 @@
 import { Pool } from 'pg';
-import type { AuditEventInput } from '@loghunt/contracts';
+import { buildPgPoolConfig, type AuditEventInput } from '@loghunt/contracts';
 import { buildIdentityApp } from './app';
 import { createIdentityKeyring } from './crypto';
 import { PgIdentityRepo } from './db';
 import { createGoogleOidcProvider } from './googleOidc';
-import { createSmtpMailer } from './mailer';
+import { createDisabledMailer, createSmtpMailer } from './mailer';
 import { registerAccountRoutes } from './routes/account';
 import { registerAdminUserRoutes } from './routes/adminUsers';
 
@@ -14,14 +14,32 @@ if (!databaseUrl) {
   throw new Error('DATABASE_URL is required for identity-service');
 }
 
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = new Pool(
+  buildPgPoolConfig(databaseUrl, {
+    sslCaPem: process.env.DB_SSL_CA_PEM,
+    sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED,
+  }),
+);
 const repo = new PgIdentityRepo(pool);
 const keyring = await createIdentityKeyring(process.env.ED25519_PRIVATE_KEY_PEM);
-const mailer = createSmtpMailer({
-  host: process.env.SMTP_HOST ?? 'mailpit',
-  port: Number(process.env.SMTP_PORT ?? 1025),
-  from: process.env.SMTP_FROM ?? 'no-reply@loghunt.local',
-});
+const smtpHost = process.env.SMTP_HOST?.trim();
+const mailerDisabled =
+  process.env.MAILER_MODE === 'disabled' ||
+  !smtpHost ||
+  smtpHost === 'smtp.example.ca';
+
+const mailer = mailerDisabled
+  ? createDisabledMailer()
+  : createSmtpMailer({
+      host: smtpHost,
+      port: Number(process.env.SMTP_PORT ?? 1025),
+      from: process.env.SMTP_FROM ?? 'no-reply@loghunt.local',
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+      secure: process.env.SMTP_SECURE === 'true',
+    });
+
+const emailVerificationRequired = process.env.EMAIL_VERIFICATION_REQUIRED !== 'false';
 
 const recordsServiceUrl = process.env.RECORDS_SERVICE_URL ?? 'http://records-service:3002';
 const auditServiceUrl = process.env.AUDIT_SERVICE_URL ?? 'http://audit-service:3003';
@@ -85,6 +103,7 @@ const app = await buildIdentityApp({
   purgeUserRecords,
   appBaseUrl: process.env.APP_BASE_URL ?? 'http://localhost:8080',
   isProd: process.env.NODE_ENV === 'production',
+  emailVerificationRequired,
   googleOidc,
   extraRoutes: (instance, ctx) => {
     registerAccountRoutes(instance, ctx);

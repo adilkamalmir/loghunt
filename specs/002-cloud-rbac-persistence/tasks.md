@@ -204,3 +204,12 @@ Task: "T027 [P] [US2] RBAC & OpenAPI contract tests in tests/contract/rbacMatrix
 - [X] T048 Update the unbundled consent checkbox notice in `src/components/AuthModal.tsx` to explicitly disclose Canadian storage location (`northamerica-northeast1`, Montreal), 6-year EI retention expectations, and zero third-party sharing or telemetry per FR-017, US4/AC1, T021 (partial)
 - [X] T049 Reconcile service READMEs (`services/*/README.md`), `docs/adr/0003-microservices-and-dual-local-gcp-infra.md`, `docs/adr/0004-ed25519-rbac-and-layered-encryption.md`, `docs/runbooks/local-and-gcp-deployment.md`, and root `README.md` to match the implemented `scrypt` password hashing and exact runtime environment variable names (`JWKS_URL`, `ED25519_PRIVATE_KEY_PEM`, `RECORDS_ENCRYPTION_KEY_HEX`, `RECORDS_ENCRYPTION_KEY_VERSION`) per Constitution VI, T038, T039, T040 (contradicts)
 - [X] T050 Update save-failure error feedback in `src/components/EntryForm.tsx` and `src/App.tsx` to be mode-aware during cloud network outages while preserving unsaved form text per spec: Edge Case (Network loss during cloud session) (partial)
+
+
+---
+
+## Phase 9: Convergence
+
+- [X] T051 [CRITICAL] Add PostgreSQL TLS/Cloud SQL SSL handling (`DB_SSL_CA_PEM` / `DB_SSL_REJECT_UNAUTHORIZED` or `uselibpqcompat=true` support) in `services/identity-service/src/server.ts`, `services/records-service/src/server.ts`, and `services/audit-service/src/server.ts` (plus `docs/runbooks/gcp-gcloud-deployment.md`) so `pg` v8.14+ connects reliably to Cloud SQL Private IP with TLS per FR-010, FR-016, plan: Storage / Cloud SQL (partial)
+- [X] T052 [CRITICAL] Add authenticated SMTP config (`SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`) and graceful no-SMTP deployment handling (`MAILER_MODE=disabled` / `EMAIL_VERIFICATION_REQUIRED=false`, returning `503 email_not_configured` instead of `500` when magic-link or password-reset requires unconfigured SMTP) in `services/identity-service/src/mailer.ts`, `services/identity-service/src/server.ts`, and `services/identity-service/src/routes/auth.ts` per FR-001, FR-003, FR-020, T016, T017 (partial)
+- [X] T053 Update `src/components/AuthModal.tsx` and `src/storage/authClient.ts` to handle `{ accepted: true }` (and optional `autoVerified`) auth responses without reading `undefined` `res.message`, and surface clear user feedback when SMTP email delivery is unavailable per US1/AC2, T021 (partial)

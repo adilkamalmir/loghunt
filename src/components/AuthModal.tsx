@@ -82,8 +82,14 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
         consentAccepted: true,
         consentPolicyVersion: CONSENT_POLICY_VERSION,
       });
-      setNotice(res.message);
-      setAwaitingTokenVerify(true);
+      if (res.autoVerified) {
+        setNotice(res.message ?? 'Account created. You can now sign in.');
+        setAwaitingTokenVerify(false);
+        setTab('signin');
+      } else {
+        setNotice(res.message ?? 'Verification link sent. Check your email to verify.');
+        setAwaitingTokenVerify(true);
+      }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to create account.');
     } finally {
@@ -121,7 +127,7 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
           ? { consentAccepted: true, consentPolicyVersion: CONSENT_POLICY_VERSION }
           : {}),
       });
-      setNotice(res.message);
+      setNotice(res.message ?? 'If this email is eligible, a single-use magic link has been sent.');
       setAwaitingTokenVerify(true);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to send magic link.');
@@ -153,7 +159,7 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
     setBusy(true);
     try {
       const res = await auth.requestPasswordReset(email);
-      setNotice(res.message);
+      setNotice(res.message ?? 'If an account exists, password reset instructions have been sent.');
       setAwaitingTokenVerify(true);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to request password reset.');
@@ -169,7 +175,7 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
     setBusy(true);
     try {
       const res = await auth.confirmPasswordReset(token.trim(), newPassword);
-      setNotice(res.message);
+      setNotice(res.message ?? 'Password updated. You can now sign in.');
       setAwaitingTokenVerify(false);
       setTab('signin');
       setToken('');

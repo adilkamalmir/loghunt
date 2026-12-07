@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { createTokenVerifier } from '@loghunt/contracts';
+import { buildPgPoolConfig, createTokenVerifier } from '@loghunt/contracts';
 import { buildAuditApp } from './app';
 import { PgAuditRepo } from './db';
 
@@ -9,7 +9,12 @@ if (!databaseUrl) {
   throw new Error('DATABASE_URL is required for audit-service');
 }
 
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = new Pool(
+  buildPgPoolConfig(databaseUrl, {
+    sslCaPem: process.env.DB_SSL_CA_PEM,
+    sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED,
+  }),
+);
 const repo = new PgAuditRepo(pool);
 const verifier = createTokenVerifier({
   jwksUrl: process.env.JWKS_URL ?? 'http://identity-service:3001/.well-known/jwks.json',

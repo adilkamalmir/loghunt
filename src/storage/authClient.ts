@@ -106,7 +106,7 @@ export class AuthClient {
     password: string;
     consentAccepted: boolean;
     consentPolicyVersion?: string;
-  }): Promise<{ message: string }> {
+  }): Promise<{ accepted?: boolean; autoVerified?: boolean; message?: string }> {
     const res = await fetch('/api/v1/auth/register', {
       method: 'POST',
       credentials: 'include',
@@ -121,10 +121,10 @@ export class AuthClient {
     if (!res.ok) {
       throw await parseError(res);
     }
-    return (await res.json()) as { message: string };
+    return (await res.json()) as { accepted?: boolean; autoVerified?: boolean; message?: string };
   }
 
-  async verifyEmail(token: string): Promise<{ message: string }> {
+  async verifyEmail(token: string): Promise<{ verified?: boolean; message?: string }> {
     const res = await fetch('/api/v1/auth/verify-email', {
       method: 'POST',
       credentials: 'include',
@@ -155,7 +155,7 @@ export class AuthClient {
     return account;
   }
 
-  async requestPasswordReset(email: string): Promise<{ message: string }> {
+  async requestPasswordReset(email: string): Promise<{ accepted?: boolean; message?: string }> {
     const res = await fetch('/api/v1/auth/password-reset/request', {
       method: 'POST',
       credentials: 'include',
@@ -165,10 +165,13 @@ export class AuthClient {
     if (!res.ok) {
       throw await parseError(res);
     }
-    return (await res.json()) as { message: string };
+    return (await res.json()) as { accepted?: boolean; message?: string };
   }
 
-  async confirmPasswordReset(token: string, newPassword: string): Promise<{ message: string }> {
+  async confirmPasswordReset(
+    token: string,
+    newPassword: string,
+  ): Promise<{ reset?: boolean; message?: string }> {
     const res = await fetch('/api/v1/auth/password-reset/confirm', {
       method: 'POST',
       credentials: 'include',
@@ -185,7 +188,7 @@ export class AuthClient {
     email: string;
     consentAccepted?: boolean;
     consentPolicyVersion?: string;
-  }): Promise<{ message: string }> {
+  }): Promise<{ accepted?: boolean; message?: string }> {
     const res = await fetch('/api/v1/auth/magic-link/request', {
       method: 'POST',
       credentials: 'include',

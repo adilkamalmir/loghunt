@@ -120,6 +120,7 @@ export SQL_PRIVATE_IP=$(gcloud sql instances describe loghunt-pg --format='value
 openssl rand -hex 32 > /tmp/records-enc-key.txt
 openssl genpkey -algorithm Ed25519 -out /tmp/ed25519-private.pem
 
+# Cloud SQL Private IP TLS: set DB_SSL_REJECT_UNAUTHORIZED=false (or mount Cloud SQL server CA via DB_SSL_CA_PEM)
 printf "postgres://identity_user:%s@%s:5432/identity_db?sslmode=require" "$ID_PW" "$SQL_PRIVATE_IP" | \
   gcloud secrets create loghunt-identity-db-url --data-file=-
 printf "postgres://records_user:%s@%s:5432/records_db?sslmode=require" "$REC_PW" "$SQL_PRIVATE_IP" | \

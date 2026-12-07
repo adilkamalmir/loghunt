@@ -97,6 +97,34 @@ export function createTokenVerifier(options: {
   };
 }
 
+export function buildPgPoolConfig(
+  databaseUrl: string,
+  options: { sslCaPem?: string; sslRejectUnauthorized?: string } = {},
+): { connectionString: string; ssl?: { ca?: string; rejectUnauthorized: boolean } } {
+  const ca = options.sslCaPem?.trim();
+  if (ca) {
+    return {
+      connectionString: databaseUrl,
+      ssl: { ca, rejectUnauthorized: true },
+    };
+  }
+  if (options.sslRejectUnauthorized === 'false') {
+    let cleanUrl = databaseUrl;
+    try {
+      const parsed = new URL(databaseUrl);
+      parsed.searchParams.delete('sslmode');
+      cleanUrl = parsed.toString();
+    } catch {
+      cleanUrl = databaseUrl;
+    }
+    return {
+      connectionString: cleanUrl,
+      ssl: { rejectUnauthorized: false },
+    };
+  }
+  return { connectionString: databaseUrl };
+}
+
 export function createServiceAuditEmitter(options: {
   serviceName: string;
   auditServiceUrl: string;

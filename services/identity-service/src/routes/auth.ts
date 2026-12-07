@@ -109,10 +109,20 @@ export function registerAuthRoutes(
     emitAudit: AuditSink;
     appBaseUrl: string;
     isProd: boolean;
+    emailVerificationRequired?: boolean;
     googleOidc?: GoogleOidcProvider;
   },
 ) {
-  const { repo, keyring, mailer, emitAudit, appBaseUrl, isProd, googleOidc } = deps;
+  const {
+    repo,
+    keyring,
+    mailer,
+    emitAudit,
+    appBaseUrl,
+    isProd,
+    emailVerificationRequired = true,
+    googleOidc,
+  } = deps;
 
   async function issueSessionResponse(
     reply: FastifyReply,
@@ -164,37 +174,56 @@ export function registerAuthRoutes(
     }
 
     const { email, password, consentPolicyVersion } = parsed.data;
+    if (emailVerificationRequired && !mailer.configured) {
+      return reply.code(503).send({
+        error: 'Email delivery is not configured on this server.',
+        code: 'email_not_configured',
+        correlationId: request.correlationId,
+      });
+    }
+
     const existing = await repo.findUserByEmail(email);
 
     if (!existing) {
       const userId = randomUUID();
       const passwordHash = await hashPassword(password);
+      const autoVerify = !emailVerificationRequired;
       await repo.createUser({
         id: userId,
         email,
-        emailVerified: false,
+        emailVerified: autoVerify,
         passwordHash,
         googleSub: null,
         roles: ['claimant'],
-        status: 'pending_verification',
+        status: autoVerify ? 'active' : 'pending_verification',
         consent: { policyVersion: consentPolicyVersion, scope: 'cloud_ei_storage' },
       });
 
-      const token = generateOpaqueToken();
-      await repo.createAuthToken({
-        userId,
-        purpose: 'email_verification',
-        tokenHash: token.hash,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      });
+      if (!autoVerify) {
+        const token = generateOpaqueToken();
+        await repo.createAuthToken({
+          userId,
+          purpose: 'email_verification',
+          tokenHash: token.hash,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        });
 
-      const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
-      await mailer.send({
-        to: email,
-        subject: 'Verify your LogHunt email address',
-        text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
-        actionUrl: verifyUrl,
-      });
+        const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
+        try {
+          await mailer.send({
+            to: email,
+            subject: 'Verify your LogHunt email address',
+            text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
+            actionUrl: verifyUrl,
+          });
+        } catch {
+          return reply.code(503).send({
+            error: 'Unable to send verification email right now. Please try again later.',
+            code: 'email_delivery_failed',
+            correlationId: request.correlationId,
+          });
+        }
+      }
 
       await emitAudit({
         eventType: 'account.registered',
@@ -218,7 +247,17 @@ export function registerAuthRoutes(
       });
     }
 
+    if (!emailVerificationRequired) {
+      return reply.code(201).send({
+        accepted: true,
+        autoVerified: true,
+        message: 'Account created. You can sign in now with your email and password.',
+      });
+    }
+
     return reply.code(202).send({
+      accepted: true,
+      autoVerified: false,
       message: 'If this email is eligible, a verification link has been sent.',
     });
   });
@@ -302,6 +341,13 @@ export function registerAuthRoutes(
         correlationId: request.correlationId,
       });
     }
+    if (!mailer.configured) {
+      return reply.code(503).send({
+        error: 'Email delivery is not configured on this server. Use Email & Password sign-in.',
+        code: 'email_not_configured',
+        correlationId: request.correlationId,
+      });
+    }
     const user = await repo.findUserByEmail(parsed.data.email);
     if (user && user.status === 'active') {
       const token = generateOpaqueToken();
@@ -312,14 +358,23 @@ export function registerAuthRoutes(
         expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
       });
       const resetUrl = `${appBaseUrl}/?resetToken=${encodeURIComponent(token.raw)}`;
-      await mailer.send({
-        to: user.email,
-        subject: 'Reset your LogHunt password',
-        text: `Reset your password by visiting: ${resetUrl}`,
-        actionUrl: resetUrl,
-      });
+      try {
+        await mailer.send({
+          to: user.email,
+          subject: 'Reset your LogHunt password',
+          text: `Reset your password by visiting: ${resetUrl}`,
+          actionUrl: resetUrl,
+        });
+      } catch {
+        return reply.code(503).send({
+          error: 'Unable to send password reset email right now.',
+          code: 'email_delivery_failed',
+          correlationId: request.correlationId,
+        });
+      }
     }
     return reply.code(202).send({
+      accepted: true,
       message: 'If an account exists, password reset instructions have been sent.',
     });
   });
@@ -369,6 +424,14 @@ export function registerAuthRoutes(
       });
     }
 
+    if (!mailer.configured) {
+      return reply.code(503).send({
+        error: 'Magic-link email delivery is not configured on this server. Use Email & Password sign-in.',
+        code: 'email_not_configured',
+        correlationId: request.correlationId,
+      });
+    }
+
     let user = await repo.findUserByEmail(parsed.data.email);
     if (!user) {
       if (parsed.data.consentAccepted !== true) {
@@ -402,12 +465,20 @@ export function registerAuthRoutes(
         expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       });
       const magicUrl = `${appBaseUrl}/?magicToken=${encodeURIComponent(token.raw)}`;
-      await mailer.send({
-        to: user.email,
-        subject: 'Your LogHunt sign-in link',
-        text: `Sign in to LogHunt using this single-use link: ${magicUrl}`,
-        actionUrl: magicUrl,
-      });
+      try {
+        await mailer.send({
+          to: user.email,
+          subject: 'Your LogHunt sign-in link',
+          text: `Sign in to LogHunt using this single-use link: ${magicUrl}`,
+          actionUrl: magicUrl,
+        });
+      } catch {
+        return reply.code(503).send({
+          error: 'Unable to send magic-link email right now. Use Email & Password sign-in.',
+          code: 'email_delivery_failed',
+          correlationId: request.correlationId,
+        });
+      }
       await emitAudit({
         eventType: 'auth.magic_link.requested',
         actorId: user.id,

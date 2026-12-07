@@ -1,5 +1,10 @@
 import { Pool } from 'pg';
-import { createRedactingLogger, createServiceAuditEmitter, createTokenVerifier } from '@loghunt/contracts';
+import {
+  buildPgPoolConfig,
+  createRedactingLogger,
+  createServiceAuditEmitter,
+  createTokenVerifier,
+} from '@loghunt/contracts';
 import { buildRecordsApp } from './app';
 import { PgRecordsRepo } from './db';
 import { createFieldCipher } from './fieldCrypto';
@@ -16,7 +21,12 @@ if (!databaseUrl || !encKeyHex) {
 const keyVersion = process.env.RECORDS_ENCRYPTION_KEY_VERSION ?? 'v1';
 const auditServiceUrl = process.env.AUDIT_SERVICE_URL ?? 'http://audit-service:3003';
 const logger = createRedactingLogger('records-service');
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = new Pool(
+  buildPgPoolConfig(databaseUrl, {
+    sslCaPem: process.env.DB_SSL_CA_PEM,
+    sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED,
+  }),
+);
 const repo = new PgRecordsRepo(pool);
 const cipher = createFieldCipher({ [keyVersion]: encKeyHex }, keyVersion);
 const verifier = createTokenVerifier({

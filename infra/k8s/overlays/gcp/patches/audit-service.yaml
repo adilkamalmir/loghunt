@@ -11,6 +11,8 @@ spec:
           env:
             - name: NODE_ENV
               value: production
+            - name: DB_SSL_REJECT_UNAUTHORIZED
+              value: "false"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

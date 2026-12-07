@@ -11,6 +11,12 @@ spec:
           env:
             - name: NODE_ENV
               value: production
+            - name: DB_SSL_REJECT_UNAUTHORIZED
+              value: "false"
+            - name: MAILER_MODE
+              value: disabled
+            - name: EMAIL_VERIFICATION_REQUIRED
+              value: "false"
             - name: APP_BASE_URL
               value: https://loghunt.example.ca
             - name: SMTP_HOST
