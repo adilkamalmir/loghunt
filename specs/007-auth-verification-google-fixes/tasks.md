@@ -100,6 +100,13 @@ description: "Task list for Email Verification Fixes and Continue with Google"
 
 ---
 
+## Phase 7: Convergence
+
+- [X] T019 Update `AuthClient.authorizedFetch` in `src/storage/authClient.ts` to resolve relative API paths through `apiUrl(url)` so cross-origin `getAccount()` and authenticated API calls target `VITE_API_BASE_URL` instead of returning 404 on GitHub Pages per FR-008 / US3/AC1 (partial)
+- [X] T020 Add unit test in `tests/unit/authClientUrl.test.ts` verifying `AuthClient.authorizedFetch` prefixes relative `/api/...` paths with `VITE_API_BASE_URL` per SC-003 (missing)
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

@@ -1,10 +1,11 @@
-const API_BASE_URL = (
-  (import.meta as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL ?? ''
-).replace(/\/+$/, '');
-
 export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
-  return `${API_BASE_URL}${path}`;
+  const base = (
+    (import.meta as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL ??
+    (typeof process !== 'undefined' ? process.env?.VITE_API_BASE_URL : undefined) ??
+    ''
+  ).replace(/\/+$/, '');
+  return `${base}${path}`;
 }
 
 export type UserRole = 'claimant' | 'admin';
@@ -277,7 +278,7 @@ export class AuthClient {
       if (token) {
         headers.set('authorization', `Bearer ${token}`);
       }
-      return fetch(url, {
+      return fetch(apiUrl(url), {
         ...init,
         credentials: 'include',
         headers,
