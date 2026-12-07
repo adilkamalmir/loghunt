@@ -9,7 +9,6 @@ import { EntryList } from './components/EntryList';
 import { GuidanceDrawer } from './components/GuidanceDrawer';
 import { Layout } from './components/Layout';
 import { SummaryBar } from './components/SummaryBar';
-import { WelcomePage } from './components/WelcomePage';
 import { computeActivitySummary } from './domain/summary';
 import type { JobSearchEntry, JobSearchEntryInput, WorkspaceMeta } from './domain/types';
 import { deriveBackupReminderState, serializeBackup } from './export/portableBackup';
@@ -252,9 +251,12 @@ export function App({ storeOverride }: AppProps = {}) {
           Checking session...
         </div>
       ) : !isAuthenticated ? (
-        <WelcomePage
-          onOpenAuth={() => setAuthModalOpen(true)}
-          onOpenGuide={() => setGuideOpen(true)}
+        <AuthModal
+          open
+          inline
+          auth={authClient}
+          onClose={() => {}}
+          onAuthenticated={activateAuthenticatedUser}
         />
       ) : showAdminConsole && authUser ? (
         <AdminPanel auth={authClient} currentUserId={authUser.id} />

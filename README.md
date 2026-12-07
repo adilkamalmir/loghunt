@@ -67,3 +67,20 @@ LogHunt v2 preserves v1's zero-account local-first IndexedDB workspace by defaul
 - **v1**: Local-first, English-only, responsive desktop & mobile web app with Service Canada Audit PDF/CSV export, 6-year portable JSON backups, and offline PWA support.
 - **v2 (Current)**: Opt-in encrypted cloud persistence, Email+Password / Magic Link / Google OIDC authentication, two-role RBAC (`claimant`, privacy-restricted `admin`), one-click local-to-cloud migration, and Docker Compose + GCP GKE Autopilot deployment.
 - **v2 (Planned / Optional)**: Microservice + Auth/RBAC cloud-sync backend (per [LogHunt Constitution v1.1.0](.specify/memory/constitution.md)), bilingual English/French support, Quebec Law 25 compliance, and companion mobile apps sharing the `1.0.0` portable backup contract.
+
+
+## Deployment: GitHub Pages (Frontend) + Google Cloud (Backend)
+
+LogHunt separates its static web frontend from its cloud-hosted backend microservices:
+
+- **Static Frontend (`src/`, `public/`, `index.html`)**: Built by `npm run build` into `dist/` (with `dist/404.html` SPA fallback) and published to **GitHub Pages** via `.github/workflows/deploy-pages.yml`. No backend code or credentials are included in `dist/`.
+- **Cloud Backend (`services/`, `packages/contracts/`, `infra/`)**: Deployed independently to **Google Cloud** (Cloud Run).
+
+### GitHub Pages Setup
+
+1. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
+2. In **Settings → Secrets and variables → Actions → Variables**, configure:
+   - `VITE_API_BASE_URL`: Your Google Cloud `api-gateway` HTTPS URL (optional for local-first offline mode).
+   - `VITE_BASE_PATH`: Subpath for GitHub Pages (defaults to `/<repo-name>/`; set to `/` if using a custom domain).
+3. On the Google Cloud `api-gateway` service, set `CORS_ALLOWED_ORIGINS` to your GitHub Pages origin (e.g., `https://<username>.github.io`).
+4. Push to `main` (or run **Deploy Frontend to GitHub Pages** manually) to publish.

@@ -10,6 +10,7 @@ type AuthTab = 'signin' | 'register' | 'magic-link' | 'reset';
 
 interface AuthModalProps {
   open: boolean;
+  inline?: boolean;
   auth: AuthClient;
   onClose: () => void;
   onAuthenticated: (user: AuthSessionUser) => Promise<void> | void;
@@ -39,7 +40,7 @@ function readInitialTokenParams(): {
   return { tab: 'signin', token: '', awaitingTokenVerify: false };
 }
 
-export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalProps) {
+export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated }: AuthModalProps) {
   const [initialParams] = useState(readInitialTokenParams);
   const [tab, setTab] = useState<AuthTab>(initialParams.tab);
   const [email, setEmail] = useState('');
@@ -55,7 +56,7 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -216,30 +217,42 @@ export function AuthModal({ open, auth, onClose, onAuthenticated }: AuthModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-      role="dialog"
-      aria-modal="true"
+      className={
+        inline
+          ? 'mx-auto flex w-full max-w-lg items-center justify-center py-6'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4'
+      }
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : true}
       aria-labelledby="auth-modal-title"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+      <div
+        className={
+          inline
+            ? 'w-full rounded-xl border border-slate-300 bg-white p-6 shadow-sm'
+            : 'max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl'
+        }
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-modal-title" className="text-lg font-semibold text-slate-900">
               Sign In or Create Account
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Sign in with a verified account to record and export your Service Canada EI job
-              search activities.
+              Sign in or create an account to record and export your Service Canada EI job search
+              activities.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Cloud Sync dialog"
-            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
-          >
-            Close
-          </button>
+          {!inline && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Cloud Sync dialog"
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Close
+            </button>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">

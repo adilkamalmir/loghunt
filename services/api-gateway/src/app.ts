@@ -50,8 +50,13 @@ export function buildGatewayApp(deps: GatewayAppDeps): FastifyInstance {
   app.register(helmet, {
     contentSecurityPolicy: false,
   });
+  const rawCors = deps.corsOrigin ?? process.env.CORS_ALLOWED_ORIGINS ?? 'http://localhost:8080';
+  const parsedOrigins = rawCors
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.register(cors, {
-    origin: deps.corsOrigin ?? 'http://localhost:8080',
+    origin: parsedOrigins.length === 1 ? parsedOrigins[0] : parsedOrigins,
     credentials: true,
   });
   app.register(cookie);

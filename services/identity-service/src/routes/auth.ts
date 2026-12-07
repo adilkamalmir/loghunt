@@ -187,7 +187,7 @@ export function registerAuthRoutes(
     if (!existing) {
       const userId = randomUUID();
       const passwordHash = await hashPassword(password);
-      const autoVerify = !emailVerificationRequired;
+      const autoVerify = true;
       await repo.createUser({
         id: userId,
         email,
@@ -300,7 +300,7 @@ export function registerAuthRoutes(
     const passwordOk =
       user && user.passwordHash ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
 
-    if (!user || !passwordOk || !user.emailVerified || user.status !== 'active') {
+    if (!user || !passwordOk || user.status !== 'active') {
       await emitAudit({
         eventType: 'auth.login.failed',
         actorId: user ? user.id : 'anonymous',
@@ -312,7 +312,7 @@ export function registerAuthRoutes(
         correlationId: request.correlationId,
       });
       return reply.code(401).send({
-        error: 'Invalid email or password, or email not yet verified.',
+        error: 'Invalid email or password.',
         code: 'invalid_credentials',
         correlationId: request.correlationId,
       });

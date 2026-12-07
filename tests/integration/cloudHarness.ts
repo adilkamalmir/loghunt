@@ -160,14 +160,16 @@ export async function createCloudTestHarness(options: { googleOidc?: GoogleOidcP
         consentPolicyVersion: '2026-12-v1',
       }),
     });
-    const sent = mailer.sent.filter((m) => m.to === email.toLowerCase()).pop()!;
-    const verifyToken = new URL(sent.actionUrl!).searchParams.get('verifyEmailToken')!;
-    await gatewayApp.inject({
-      method: 'POST',
-      url: '/api/v1/auth/verify-email',
-      headers: { 'content-type': 'application/json' },
-      payload: JSON.stringify({ token: verifyToken }),
-    });
+    const sent = mailer.sent.filter((m) => m.to === email.toLowerCase()).pop();
+    if (sent?.actionUrl) {
+      const verifyToken = new URL(sent.actionUrl).searchParams.get('verifyEmailToken')!;
+      await gatewayApp.inject({
+        method: 'POST',
+        url: '/api/v1/auth/verify-email',
+        headers: { 'content-type': 'application/json' },
+        payload: JSON.stringify({ token: verifyToken }),
+      });
+    }
     const loginRes = await gatewayApp.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
