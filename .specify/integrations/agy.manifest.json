@@ -1,7 +1,7 @@
 {
   "integration": "agy",
   "version": "1.4.8",
-  "installed_at": "2026-12-07T00:47:33.191064+00:00",
+  "installed_at": "2026-12-07T01:33:25.317325+00:00",
   "files": {
     ".agents/skills/speckit-analyze/SKILL.md": "c47f6ee0ed3ce7f968c70dd14cc1955fe9378db4648935801dfcc0be7449fbd9",
     ".agents/skills/speckit-clarify/SKILL.md": "0699a061531a04dad8fbb0a7c0d01be44a5cc377246b3ee4a233279472cf605a",

@@ -254,6 +254,87 @@ export function registerAuthRoutes(
         sourceService: 'identity-service',
         correlationId: request.correlationId,
       });
+    } else if (existing.status === 'pending_verification' && !existing.emailVerified) {
+      const passwordHash = await hashPassword(password);
+      await repo.updatePendingUserPassword(existing.id, passwordHash);
+
+      if (emailVerificationRequired) {
+        if (googleIdentity) {
+          try {
+            const gSignIn = await googleIdentity.signInWithPassword(existing.email, password);
+            if (gSignIn.emailVerified) {
+              await repo.markEmailVerified(existing.id);
+            } else {
+              await googleIdentity.sendVerificationEmail(gSignIn.idToken, appBaseUrl);
+            }
+          } catch (err) {
+            if (
+              err instanceof GoogleIdentityError &&
+              (err.code === 'EMAIL_NOT_FOUND' || err.code === 'USER_NOT_FOUND')
+            ) {
+              try {
+                const gUser = await googleIdentity.signUpWithEmail(existing.email, password);
+                await googleIdentity.sendVerificationEmail(gUser.idToken, appBaseUrl);
+              } catch {
+                return reply.code(503).send({
+                  error: 'Unable to send verification email right now. Please try again later.',
+                  code: 'email_delivery_failed',
+                  correlationId: request.correlationId,
+                });
+              }
+            } else if (mailer.configured) {
+              const token = generateOpaqueToken();
+              await repo.createAuthToken({
+                userId: existing.id,
+                purpose: 'email_verification',
+                tokenHash: token.hash,
+                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+              });
+              const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
+              await mailer.send({
+                to: existing.email,
+                subject: 'Verify your LogHunt email address',
+                text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
+                actionUrl: verifyUrl,
+              });
+            }
+          }
+        } else {
+          const token = generateOpaqueToken();
+          await repo.createAuthToken({
+            userId: existing.id,
+            purpose: 'email_verification',
+            tokenHash: token.hash,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          });
+          const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
+          try {
+            await mailer.send({
+              to: existing.email,
+              subject: 'Verify your LogHunt email address',
+              text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
+              actionUrl: verifyUrl,
+            });
+          } catch {
+            return reply.code(503).send({
+              error: 'Unable to send verification email right now. Please try again later.',
+              code: 'email_delivery_failed',
+              correlationId: request.correlationId,
+            });
+          }
+        }
+
+        await emitAudit({
+          eventType: 'account.verification_resent',
+          actorId: existing.id,
+          actorRole: existing.roles.includes('admin') ? 'admin' : 'claimant',
+          targetResource: `user:${existing.id}`,
+          outcome: 'allow',
+          reasonCode: 'reregister_unverified',
+          sourceService: 'identity-service',
+          correlationId: request.correlationId,
+        });
+      }
     }
 
     if (!emailVerificationRequired) {
@@ -562,13 +643,17 @@ export function registerAuthRoutes(
     return { reset: true };
   });
 
-  app.get('/v1/auth/google/start', async (request, reply) => {
+  function buildAppRedirect(params: Record<string, string>): string {
+    const url = new URL(appBaseUrl);
+    for (const [k, v] of Object.entries(params)) {
+      url.searchParams.set(k, v);
+    }
+    return url.toString();
+  }
+
+  app.get('/v1/auth/google/start', async (_request, reply) => {
     if (!googleOidc) {
-      return reply.code(501).send({
-        error: 'Google sign-in is not configured on this deployment.',
-        code: 'google_not_configured',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'not_configured' }));
     }
     const state = generateOpaqueToken().raw;
     const { codeVerifier, codeChallenge } = createPkcePair();
@@ -588,38 +673,43 @@ export function registerAuthRoutes(
 
   app.get('/v1/auth/google/callback', async (request, reply) => {
     if (!googleOidc) {
-      return reply.code(501).send({
-        error: 'Google sign-in is not configured.',
-        code: 'google_not_configured',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'not_configured' }));
     }
-    const query = request.query as { code?: string; state?: string; consentAccepted?: string };
+    const query = request.query as {
+      code?: string;
+      state?: string;
+      error?: string;
+      consentAccepted?: string;
+    };
     const cookieRaw = request.cookies?.[OAUTH_STATE_COOKIE];
     reply.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/v1/auth/google' });
-    if (!cookieRaw || !query.code || !query.state) {
-      return reply.code(400).send({
-        error: 'Invalid Google OAuth callback state.',
-        code: 'invalid_oauth_state',
+
+    if (query.error) {
+      const reason = query.error === 'access_denied' ? 'cancelled' : 'oauth_failed';
+      await emitAudit({
+        eventType: 'auth.oauth.failed',
+        actorId: 'anonymous',
+        actorRole: 'anonymous',
+        targetResource: 'auth:google',
+        outcome: 'deny',
+        reasonCode: reason,
+        sourceService: 'identity-service',
         correlationId: request.correlationId,
       });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason }));
+    }
+
+    if (!cookieRaw || !query.code || !query.state) {
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'invalid_state' }));
     }
     let stored: { state: string; codeVerifier: string };
     try {
       stored = JSON.parse(cookieRaw);
     } catch {
-      return reply.code(400).send({
-        error: 'Invalid OAuth state cookie.',
-        code: 'invalid_oauth_state',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'invalid_state' }));
     }
     if (stored.state !== query.state) {
-      return reply.code(400).send({
-        error: 'OAuth state mismatch.',
-        code: 'invalid_oauth_state',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'invalid_state' }));
     }
 
     let profile;
@@ -639,11 +729,7 @@ export function registerAuthRoutes(
         sourceService: 'identity-service',
         correlationId: request.correlationId,
       });
-      return reply.code(401).send({
-        error: 'Google authentication could not be verified.',
-        code: 'oauth_failed',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'oauth_failed' }));
     }
 
     if (!profile.emailVerified) {
@@ -657,24 +743,13 @@ export function registerAuthRoutes(
         sourceService: 'identity-service',
         correlationId: request.correlationId,
       });
-      return reply.code(403).send({
-        error: 'Google account email must be verified before linking or signing in.',
-        code: 'email_not_verified',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'email_not_verified' }));
     }
 
     let user = await repo.findUserByGoogleSub(profile.sub);
     if (!user) {
       const byEmail = await repo.findUserByEmail(profile.email);
       if (byEmail) {
-        if (!byEmail.emailVerified) {
-          return reply.code(403).send({
-            error: 'Existing account email must be verified before linking Google sign-in.',
-            code: 'email_not_verified',
-            correlationId: request.correlationId,
-          });
-        }
         await repo.linkGoogleSub(byEmail.id, profile.sub);
         user = await repo.findUserById(byEmail.id);
       } else {
@@ -695,11 +770,7 @@ export function registerAuthRoutes(
     }
 
     if (!user || user.status !== 'active') {
-      return reply.code(403).send({
-        error: 'Account is disabled.',
-        code: 'account_disabled',
-        correlationId: request.correlationId,
-      });
+      return reply.redirect(buildAppRedirect({ googleAuth: 'error', reason: 'account_disabled' }));
     }
 
     await emitAudit({
@@ -712,6 +783,62 @@ export function registerAuthRoutes(
       sourceService: 'identity-service',
       correlationId: request.correlationId,
     });
+
+    const exchange = generateOpaqueToken();
+    await repo.createAuthToken({
+      userId: user.id,
+      purpose: 'oauth_exchange',
+      tokenHash: exchange.hash,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+
+    const refresh = generateOpaqueToken();
+    const sessionId = randomUUID();
+    await repo.createSession({
+      id: sessionId,
+      userId: user.id,
+      refreshTokenHash: refresh.hash,
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    });
+    setRefreshCookie(reply, refresh.raw, isProd);
+
+    return reply.redirect(buildAppRedirect({ googleAuth: 'success', code: exchange.raw }));
+  });
+
+  const googleExchangeSchema = z.object({
+    code: z.string().trim().min(1, 'Exchange code is required.'),
+  });
+
+  app.post('/v1/auth/google/exchange', async (request, reply) => {
+    const parsed = googleExchangeSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Google sign-in session expired or is invalid. Please try again.',
+        code: 'invalid_exchange_code',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const consumed = await repo.consumeAuthToken(
+      'oauth_exchange',
+      hashOpaqueToken(parsed.data.code),
+    );
+    if (!consumed) {
+      return reply.code(401).send({
+        error: 'Google sign-in session expired or is invalid. Please try again.',
+        code: 'invalid_exchange_code',
+        correlationId: request.correlationId,
+      });
+    }
+
+    const user = await repo.findUserById(consumed.userId);
+    if (!user || user.status !== 'active') {
+      return reply.code(403).send({
+        error: 'Account is disabled.',
+        code: 'account_disabled',
+        correlationId: request.correlationId,
+      });
+    }
 
     return issueSessionResponse(reply, user);
   });

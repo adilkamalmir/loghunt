@@ -66,14 +66,33 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    const oobCode = params.get('oobCode');
-    if (!oobCode) return;
+    if (params.get('googleAuth') !== 'error') return;
+
+    const reason = params.get('reason');
+    const messages: Record<string, string> = {
+      cancelled: 'Google sign-in was cancelled. You can try again or sign in with email and password.',
+      not_configured: 'Google sign-in is not available on this server right now. Please use email and password.',
+      email_not_verified: 'Your Google account email must be verified before signing in.',
+      account_disabled: 'This account is currently disabled.',
+      invalid_state: 'Google sign-in session expired. Please try again.',
+      oauth_failed: 'Unable to complete Google sign-in. Please try again.',
+    };
+    setError(messages[reason ?? ''] ?? 'Unable to complete Google sign-in. Please try again.');
+    setTab('signin');
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const verifyCode = params.get('verifyEmailToken') ?? params.get('oobCode');
+    if (!verifyCode) return;
 
     let cancelled = false;
     setBusy(true);
     setError(null);
     auth
-      .verifyEmail(oobCode.trim())
+      .verifyEmail(verifyCode.trim())
       .then((res) => {
         if (cancelled) return;
         setNotice(`${res.message ?? 'Email verified.'} You can now sign in.`);
@@ -84,7 +103,13 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof ApiClientError ? err.message : 'Verification failed.');
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Verification link is invalid or expired. Please request a new verification email.',
+        );
+        setAwaitingTokenVerify(false);
+        setTab('signin');
       })
       .finally(() => {
         if (!cancelled) setBusy(false);

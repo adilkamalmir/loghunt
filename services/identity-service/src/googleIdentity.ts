@@ -87,7 +87,7 @@ export function createGoogleIdentityProvider(config: {
         {
           requestType: 'VERIFY_EMAIL',
           idToken,
-          ...(continueUrl ? { continueUrl, canHandleCodeInApp: false } : {}),
+          ...(continueUrl ? { continueUrl, canHandleCodeInApp: true } : {}),
         },
         fetchFn,
       );

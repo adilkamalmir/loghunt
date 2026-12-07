@@ -89,6 +89,7 @@ export function registerGatewayRoutes(
     'POST /api/v1/auth/password-reset/confirm',
     'GET /api/v1/auth/google/start',
     'GET /api/v1/auth/google/callback',
+    'POST /api/v1/auth/google/exchange',
     'POST /api/v1/auth/refresh',
   ];
 

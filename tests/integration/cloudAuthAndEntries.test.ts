@@ -120,6 +120,9 @@ describe('US1 - Multi-Method Auth & Encrypted Cloud EI Records', () => {
       url: `/api/v1/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`,
       headers: { cookie: cookiePair },
     });
-    expect(cbRes.statusCode).toBe(403);
+    expect(cbRes.statusCode).toBe(302);
+    const redirectLocation = new URL(String(cbRes.headers.location));
+    expect(redirectLocation.searchParams.get('googleAuth')).toBe('error');
+    expect(redirectLocation.searchParams.get('reason')).toBe('email_not_verified');
   });
 });

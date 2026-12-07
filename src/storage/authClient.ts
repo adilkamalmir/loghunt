@@ -231,6 +231,24 @@ export class AuthClient {
     return apiUrl('/api/v1/auth/google/start');
   }
 
+  async exchangeGoogleCode(code: string): Promise<AuthSessionUser> {
+    const res = await fetch(apiUrl('/api/v1/auth/google/exchange'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    if (!res.ok) {
+      throw await parseError(res);
+    }
+    const data = (await res.json()) as { accessToken: string };
+    this.accessToken = data.accessToken;
+    const account = await this.getAccount();
+    this.currentUser = account;
+    this.setCloudModeEnabled(true);
+    return account;
+  }
+
   async refresh(): Promise<AuthSessionUser | null> {
     const res = await fetch(apiUrl('/api/v1/auth/refresh'), {
       method: 'POST',

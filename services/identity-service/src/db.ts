@@ -65,6 +65,7 @@ export interface IdentityRepo {
   }): Promise<UserAccountRecord>;
   markEmailVerified(userId: string): Promise<void>;
   linkGoogleSub(userId: string, googleSub: string): Promise<void>;
+  updatePendingUserPassword(userId: string, passwordHash: string): Promise<void>;
   updatePassword(userId: string, passwordHash: string): Promise<void>;
   updatePasswordAndBumpVersion(userId: string, passwordHash: string): Promise<void>;
   grantConsent(userId: string, policyVersion: string): Promise<ConsentRecord>;
@@ -160,7 +161,17 @@ export class InMemoryIdentityRepo implements IdentityRepo {
     if (!u) return;
     u.googleSub = googleSub;
     u.emailVerified = true;
-    if (u.status === 'pending_verification') u.status = 'active';
+    if (u.status === 'pending_verification') {
+      u.passwordHash = null;
+      u.status = 'active';
+    }
+    u.updatedAt = new Date().toISOString();
+  }
+
+  async updatePendingUserPassword(userId: string, passwordHash: string) {
+    const u = this.users.get(userId);
+    if (!u || u.status !== 'pending_verification') return;
+    u.passwordHash = passwordHash;
     u.updatedAt = new Date().toISOString();
   }
 
@@ -419,9 +430,18 @@ export class PgIdentityRepo implements IdentityRepo {
   async linkGoogleSub(userId: string, googleSub: string) {
     await this.pool.query(
       `UPDATE users SET google_sub = $2, email_verified = TRUE,
+       password_hash = CASE WHEN status = 'pending_verification' THEN NULL ELSE password_hash END,
        status = CASE WHEN status = 'pending_verification' THEN 'active' ELSE status END,
        updated_at = NOW() WHERE id = $1`,
       [userId, googleSub],
+    );
+  }
+
+  async updatePendingUserPassword(userId: string, passwordHash: string) {
+    await this.pool.query(
+      `UPDATE users SET password_hash = $2, updated_at = NOW()
+       WHERE id = $1 AND status = 'pending_verification'`,
+      [userId, passwordHash],
     );
   }
 

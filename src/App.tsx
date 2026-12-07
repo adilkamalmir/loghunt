@@ -35,7 +35,9 @@ export function App({ storeOverride }: AppProps = {}) {
     return (
       params.has('verifyEmailToken') ||
       params.has('oobCode') ||
-      params.has('resetToken')
+      params.has('resetToken') ||
+      params.get('mode') === 'verifyEmail' ||
+      params.get('googleAuth') === 'error'
     );
   });
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
@@ -104,6 +106,34 @@ export function App({ storeOverride }: AppProps = {}) {
           setStore(storeOverride);
           await refreshFromStore(storeOverride);
           return;
+        }
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const googleAuth = params.get('googleAuth');
+          const googleCode = params.get('code');
+          if (googleAuth === 'success' && googleCode) {
+            try {
+              const user = await authClient.exchangeGoogleCode(googleCode);
+              if (!active) return;
+              await activateAuthenticatedUser(user);
+              return;
+            } catch {
+              if (!active) return;
+              window.history.replaceState(null, '', `${window.location.pathname}?googleAuth=error&reason=oauth_failed`);
+              setAuthModalOpen(true);
+              setStore(null);
+              setAuthUser(null);
+              return;
+            }
+          }
+          if (googleAuth === 'error') {
+            if (active) {
+              setAuthModalOpen(true);
+              setStore(null);
+              setAuthUser(null);
+            }
+            return;
+          }
         }
         if (authClient.isCloudModeEnabled()) {
           const restored = await authClient.refresh();

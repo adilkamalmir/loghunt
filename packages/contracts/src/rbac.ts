@@ -10,6 +10,7 @@ export const AUTH_TOKEN_PURPOSES = [
   'email_verification',
   'password_reset',
   'magic_link',
+  'oauth_exchange',
 ] as const;
 export type AuthTokenPurpose = (typeof AUTH_TOKEN_PURPOSES)[number];
 
