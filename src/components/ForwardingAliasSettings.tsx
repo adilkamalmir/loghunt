@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ForwardingAliasResponse } from '@loghunt/contracts';
+import type { ForwardingAliasResponse } from '../domain/types';
 import type { EmailForwardingClient } from '../storage/emailForwardingClient';
 
 interface ForwardingAliasSettingsProps {

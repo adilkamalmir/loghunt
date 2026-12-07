@@ -3,7 +3,7 @@ import type {
   ForwardingAliasResponse,
   JobSearchEntry,
   StagedEmailDraft,
-} from '@loghunt/contracts';
+} from '../domain/types';
 import { ApiClientError, AuthClient, apiUrl } from './authClient';
 
 async function readError(res: Response): Promise<ApiClientError> {

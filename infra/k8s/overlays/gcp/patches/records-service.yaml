@@ -30,3 +30,9 @@ spec:
                 secretKeyRef:
                   name: loghunt-gcp-secrets
                   key: ed25519-private-key
+            - name: INBOUND_EMAIL_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: inbound-email-secret
+                  optional: true

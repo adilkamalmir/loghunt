@@ -17,6 +17,14 @@ spec:
               value: disabled
             - name: APP_BASE_URL
               value: https://adilkamalmir.github.io/loghunt
+            - name: INBOUND_EMAIL_DOMAIN
+              value: 34.8.100.239.nip.io
+            - name: INBOUND_EMAIL_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: loghunt-gcp-secrets
+                  key: inbound-email-secret
+                  optional: true
             - name: SMTP_HOST
               value: smtp.example.ca
             - name: SMTP_PORT

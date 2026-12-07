@@ -1,4 +1,38 @@
-export type { StagedEmailDraft } from '@loghunt/contracts';
+export interface ForwardingAliasResponse {
+  enabled: boolean;
+  forwardingAddress: string | null;
+  createdAt: string | null;
+}
+
+export interface StagedEmailDraft {
+  id: string;
+  activityDate: string;
+  organization: string;
+  position: string;
+  contactMethod: ContactMethod;
+  outcome: ActivityOutcome;
+  jobUrl: string;
+  contactInfo: string;
+  notes: string;
+  duplicateWarning: boolean;
+  sinRedactedWarning: boolean;
+  missingFields: Array<'organization' | 'position' | 'activityDate'>;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface ConfirmDraftRequest {
+  activityDate: string;
+  category: 'job_application';
+  organization: string;
+  position: string;
+  contactMethod: ContactMethod;
+  outcome: ActivityOutcome;
+  contactMethodDetail: string;
+  contactInfo: string;
+  jobUrl: string;
+  notes: string;
+}
 
 export type ActivityCategory =
   | 'job_application'
