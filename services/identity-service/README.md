@@ -12,6 +12,7 @@ Owns user authentication, explicit privacy consent (`ConsentRecord`), `HttpOnly`
 - Refresh-token reuse revokes the entire session family (`AuthenticatedSession.revokedAt`).
 - Atomic last-admin protection (`409 last_admin_protected`) on role demotion and account deletion.
 - Cross-service account deletion invokes `DELETE /internal/v1/users/:userId/records` on `records-service` with a scoped `records:purge` service JWT before cascading `identity_db` deletion.
+- Claimant forwarding alias management (`/v1/auth/forwarding-alias`) and internal sender+alias verification (`POST /internal/v1/forwarding-alias/verify` requiring `X-LogHunt-Inbound-Secret` and matching verified account email).
 
 ## Environment Variables
 | Variable | Purpose |
@@ -23,6 +24,8 @@ Owns user authentication, explicit privacy consent (`ConsentRecord`), `HttpOnly`
 | `APP_BASE_URL` | Public base URL used in verification and reset emails |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Optional Google OIDC PKCE credentials |
 | `RECORDS_SERVICE_URL`, `AUDIT_SERVICE_URL` | Internal microservice URLs |
+| `INBOUND_EMAIL_DOMAIN` | Domain used to format claimant forwarding addresses |
+| `INBOUND_EMAIL_WEBHOOK_SECRET` | Shared secret authenticating internal alias-verification calls |
 
 ## Verification & Tests
 - `npm run typecheck`

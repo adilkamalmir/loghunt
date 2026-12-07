@@ -9,6 +9,7 @@ Owns encrypted cloud EI job search entries (`CloudJobSearchEntry`) and `1.0.0` p
 - Strict `owner_id = sub` query partitioning on all `GET`, `PUT`, `DELETE`, and backup endpoints (blocks IDOR/BOLA).
 - Idempotent `1.0.0` portable backup merge/replace import (`POST /v1/backup/import`) capped at 5 MB with atomic SIN scan.
 - Zero-trust internal purge endpoint (`DELETE /internal/v1/users/:userId/records`) requiring a signed `records:purge` service JWT from `identity-service`.
+- Inbound email confirmation extraction (`POST /internal/v1/inbound-email`) and encrypted `StagedEmailDraft` review/confirm/dismiss routes (`/v1/email-drafts*`) with 9-digit SIN redaction, 50-draft cap, 30-day TTL, and zero raw email persistence.
 
 ## Environment Variables
 | Variable | Purpose |
@@ -20,6 +21,7 @@ Owns encrypted cloud EI job search entries (`CloudJobSearchEntry`) and `1.0.0` p
 | `JWKS_URL` | Ed25519 JWKS endpoint |
 | `AUDIT_SERVICE_URL` | Internal `audit-service` URL |
 | `ED25519_PRIVATE_KEY_PEM` | Ed25519 key for internal `audit:write` service tokens |
+| `INBOUND_EMAIL_WEBHOOK_SECRET` | Shared secret authenticating `POST /internal/v1/inbound-email` calls |
 
 ## Verification & Tests
 - `npm run typecheck`

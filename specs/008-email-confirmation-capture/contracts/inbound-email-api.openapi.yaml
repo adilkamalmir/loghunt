@@ -6,7 +6,7 @@ info:
     Contracts for claimant forwarding alias management, staged email draft review,
     and authenticated inbound email webhook processing.
 paths:
-  /v2/auth/forwarding-alias:
+  /api/v1/auth/forwarding-alias:
     get:
       summary: Get current claimant's active forwarding alias (if any)
       security:
@@ -39,7 +39,7 @@ paths:
         "204":
           description: Alias revoked
 
-  /v2/records/email-drafts:
+  /api/v1/records/email-drafts:
     get:
       summary: List non-expired staged email drafts for the authenticated claimant
       security:
@@ -58,7 +58,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/StagedEmailDraft"
 
-  /v2/records/email-drafts/{draftId}/confirm:
+  /api/v1/records/email-drafts/{draftId}/confirm:
     post:
       summary: Confirm and save a staged draft as a JobSearchEntry
       security:
@@ -84,7 +84,7 @@ paths:
         "404":
           description: Draft not found or expired
 
-  /v2/records/email-drafts/{draftId}:
+  /api/v1/records/email-drafts/{draftId}:
     delete:
       summary: Dismiss and delete a staged draft
       security:
@@ -100,7 +100,7 @@ paths:
         "204":
           description: Draft deleted
 
-  /v2/inbound/email:
+  /api/v1/inbound/email:
     post:
       summary: Authenticated inbound email webhook (max 1 MB, attachments stripped)
       security:

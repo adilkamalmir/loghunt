@@ -10,6 +10,27 @@ import { sendProxyReply } from './app';
 import { createGatewayAuthGuard } from './authMiddleware';
 import { CircuitOpenError, ResilientServiceProxy } from './proxy';
 
+const PER_ALIAS_WINDOW_MS = 60_000;
+const PER_ALIAS_MAX_REQUESTS = 20;
+const aliasRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkAliasRateLimit(alias: string): boolean {
+  const now = Date.now();
+  const entry = aliasRateBuckets.get(alias);
+  if (!entry || entry.resetAt <= now) {
+    if (aliasRateBuckets.size > 10_000) {
+      aliasRateBuckets.clear();
+    }
+    aliasRateBuckets.set(alias, { count: 1, resetAt: now + PER_ALIAS_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= PER_ALIAS_MAX_REQUESTS) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
 function buildForwardHeaders(request: FastifyRequest): Record<string, string> {
   const headers: Record<string, string> = {
     'x-correlation-id': request.correlationId,
@@ -226,6 +247,14 @@ export function registerGatewayRoutes(
         return reply.code(400).send({
           error: 'Invalid inbound email payload.',
           code: 'validation_error',
+          correlationId: req.correlationId,
+        });
+      }
+
+      if (!checkAliasRateLimit(parsed.data.recipientAlias)) {
+        return reply.code(429).send({
+          error: 'Too many inbound emails for this forwarding alias.',
+          code: 'rate_limited',
           correlationId: req.correlationId,
         });
       }

@@ -132,3 +132,12 @@ Task: "T011 [P] [US1] Add cloud API client methods in src/storage/cloudClient.ts
 1. Complete Phase 1 (Setup) + Phase 2 (Foundational).
 2. Complete Phase 3 (User Story 1: Alias management + inbound auto-log/stage + draft review UI).
 3. Validate User Story 1 independently before hardening (US2) and privacy/duplicate enhancements (US3).
+
+---
+
+## Phase 7: Convergence
+
+- [X] T023 Update `services/api-gateway/README.md`, `services/identity-service/README.md`, and `services/records-service/README.md` to document forwarding-alias, staged-draft, and inbound-email endpoints and `INBOUND_EMAIL_WEBHOOK_SECRET` / `INBOUND_EMAIL_DOMAIN` config per Constitution VI / T020 (partial)
+- [X] T024 Implement a concrete inbound email bridge/adapter and deployment runbook (supporting Gmail API + Cloud Pub/Sub push or transactional SMTP inbound provider forwarding to `POST /api/v1/inbound/email`) in `infra/` and `docs/runbooks/` per plan: Inbound Email Transport (missing)
+- [X] T025 Add per-alias (`recipientAlias`) rate-limiting key/enforcement alongside per-IP rate limiting on `POST /api/v1/inbound/email` in `services/api-gateway/src/routes.ts` per FR-008 / T013 (partial)
+- [X] T026 Align `specs/008-email-confirmation-capture/contracts/inbound-email-api.openapi.yaml` paths (`/api/v1/...`) with `services/api-gateway/src/routes.ts` per Constitution VI (partial)
