@@ -101,3 +101,10 @@ description: "Task list for GitHub Pages Publishing & Cloud Backend Separation"
 
 - [X] T012 Update `.github/workflows/deploy-pages.yml` to default `VITE_BASE_PATH` to `/` for `https://loghunt.github.io` per FR-003 (partial)
 - [X] T013 [P] Update `services/api-gateway/src/app.ts` and `README.md` to reference `https://loghunt.github.io` as the published GitHub Pages origin per FR-005 and FR-007 (partial)
+
+---
+
+## Phase 8: Convergence
+
+- [X] T014 Prefix all `/api/v1/...` requests in `src/storage/authClient.ts` and `src/storage/cloudApiStore.ts` with `import.meta.env.VITE_API_BASE_URL` (defaulting to `''` for local/same-origin) per FR-004 and US2/AC1 (missing)
+- [X] T015 Set `VITE_API_BASE_URL=https://34.8.100.239.nip.io` in GitHub Actions Variables via `gh variable set` and re-deploy GitHub Pages per FR-004 (missing)

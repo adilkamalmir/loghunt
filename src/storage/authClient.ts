@@ -1,3 +1,12 @@
+const API_BASE_URL = (
+  (import.meta as { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL ?? ''
+).replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path}`;
+}
+
 export type UserRole = 'claimant' | 'admin';
 
 export interface AuthSessionUser {
@@ -107,7 +116,7 @@ export class AuthClient {
     consentAccepted: boolean;
     consentPolicyVersion?: string;
   }): Promise<{ accepted?: boolean; autoVerified?: boolean; message?: string }> {
-    const res = await fetch('/api/v1/auth/register', {
+    const res = await fetch(apiUrl('/api/v1/auth/register'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -125,7 +134,7 @@ export class AuthClient {
   }
 
   async verifyEmail(token: string): Promise<{ verified?: boolean; message?: string }> {
-    const res = await fetch('/api/v1/auth/verify-email', {
+    const res = await fetch(apiUrl('/api/v1/auth/verify-email'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -138,7 +147,7 @@ export class AuthClient {
   }
 
   async login(input: { email: string; password: string }): Promise<AuthSessionUser> {
-    const res = await fetch('/api/v1/auth/login', {
+    const res = await fetch(apiUrl('/api/v1/auth/login'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -156,7 +165,7 @@ export class AuthClient {
   }
 
   async requestPasswordReset(email: string): Promise<{ accepted?: boolean; message?: string }> {
-    const res = await fetch('/api/v1/auth/password-reset/request', {
+    const res = await fetch(apiUrl('/api/v1/auth/password-reset/request'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -172,7 +181,7 @@ export class AuthClient {
     token: string,
     newPassword: string,
   ): Promise<{ reset?: boolean; message?: string }> {
-    const res = await fetch('/api/v1/auth/password-reset/confirm', {
+    const res = await fetch(apiUrl('/api/v1/auth/password-reset/confirm'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -189,7 +198,7 @@ export class AuthClient {
     consentAccepted?: boolean;
     consentPolicyVersion?: string;
   }): Promise<{ accepted?: boolean; message?: string }> {
-    const res = await fetch('/api/v1/auth/magic-link/request', {
+    const res = await fetch(apiUrl('/api/v1/auth/magic-link/request'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -210,7 +219,7 @@ export class AuthClient {
   }
 
   async verifyMagicLink(token: string): Promise<AuthSessionUser> {
-    const res = await fetch('/api/v1/auth/magic-link/verify', {
+    const res = await fetch(apiUrl('/api/v1/auth/magic-link/verify'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -228,11 +237,11 @@ export class AuthClient {
   }
 
   getGoogleStartUrl(): string {
-    return '/api/v1/auth/google/start';
+    return apiUrl('/api/v1/auth/google/start');
   }
 
   async refresh(): Promise<AuthSessionUser | null> {
-    const res = await fetch('/api/v1/auth/refresh', {
+    const res = await fetch(apiUrl('/api/v1/auth/refresh'), {
       method: 'POST',
       credentials: 'include',
     });
@@ -268,7 +277,7 @@ export class AuthClient {
 
     let res = await send(this.accessToken);
     if (res.status === 401) {
-      const refreshRes = await fetch('/api/v1/auth/refresh', {
+      const refreshRes = await fetch(apiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
       });

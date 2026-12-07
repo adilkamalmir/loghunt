@@ -1,5 +1,5 @@
 import type { JobSearchEntry, WorkspaceMeta } from '../domain/types';
-import { ApiClientError, AuthClient } from './authClient';
+import { ApiClientError, AuthClient, apiUrl } from './authClient';
 import type { EntryStore, ImportResult } from './entryStore';
 
 async function readApiError(res: Response): Promise<ApiClientError> {
@@ -51,7 +51,7 @@ export class CloudApiEntryStore implements EntryStore {
     const limit = 100;
 
     while (true) {
-      const res = await this.auth.authorizedFetch(`/api/v1/entries?limit=${limit}&offset=${offset}`);
+      const res = await this.auth.authorizedFetch(apiUrl(`/api/v1/entries?limit=${limit}&offset=${offset}`));
       if (!res.ok) {
         throw await readApiError(res);
       }
@@ -78,7 +78,7 @@ export class CloudApiEntryStore implements EntryStore {
   async saveEntry(entry: JobSearchEntry): Promise<void> {
     const payload = toStrictEntryPayload(entry);
     if (this.knownIds.has(entry.id)) {
-      const res = await this.auth.authorizedFetch(`/api/v1/entries/${encodeURIComponent(entry.id)}`, {
+      const res = await this.auth.authorizedFetch(apiUrl(`/api/v1/entries/${encodeURIComponent(entry.id)}`), {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -90,7 +90,7 @@ export class CloudApiEntryStore implements EntryStore {
       return;
     }
 
-    const res = await this.auth.authorizedFetch('/api/v1/entries', {
+    const res = await this.auth.authorizedFetch(apiUrl('/api/v1/entries'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
@@ -104,7 +104,7 @@ export class CloudApiEntryStore implements EntryStore {
   }
 
   async deleteEntry(id: string): Promise<void> {
-    const res = await this.auth.authorizedFetch(`/api/v1/entries/${encodeURIComponent(id)}`, {
+    const res = await this.auth.authorizedFetch(apiUrl(`/api/v1/entries/${encodeURIComponent(id)}`), {
       method: 'DELETE',
     });
     if (!res.ok && res.status !== 404) {
@@ -118,7 +118,7 @@ export class CloudApiEntryStore implements EntryStore {
     entries: JobSearchEntry[],
     mode: 'merge' | 'replace',
   ): Promise<ImportResult> {
-    const res = await this.auth.authorizedFetch('/api/v1/backup/import', {
+    const res = await this.auth.authorizedFetch(apiUrl('/api/v1/backup/import'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
