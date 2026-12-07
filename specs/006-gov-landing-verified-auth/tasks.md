@@ -164,3 +164,12 @@ Task: "T010 [P] [US1] Add unit tests for WelcomePage.tsx in tests/unit/WelcomePa
 4. **US3 (P1)** → Simple email/password sign-in and sign-out (no magic link).
 5. **US4 (P2)** → Authenticated password change in `AccountDrawer.tsx` and `identity-service`.
 6. **Polish** → E2E validation (`quickstart.md`) and service documentation updates.
+
+---
+
+## Phase 8: Convergence
+
+- [X] T026 Implement a Google Identity Service / Identity Platform (`identitytoolkit.googleapis.com`) email-verification and credential adapter in `services/identity-service/src/googleIdentity.ts` and `services/identity-service/src/routes/auth.ts` (with `accounts:signUp`, `accounts:sendOobCode` for `VERIFY_EMAIL`, `accounts:update` for `oobCode` verification, and `accounts:signInWithPassword` / `accounts:lookup` sync) so email registration and pre-activation verification work without SMTP when `IDENTITY_PLATFORM_API_KEY` is configured per FR-007 (partial)
+- [X] T027 Support completing Google Identity email verification (`oobCode` query parameter and verified-status sync on login/resend) and password updates (`accounts:update` / local hash sync) in `services/identity-service/src/routes/account.ts`, `src/components/AuthModal.tsx`, and `src/App.tsx` per FR-008 (partial)
+- [X] T028 Enable Google Cloud Identity Platform (`identitytoolkit.googleapis.com`), create/bind the API key secret and `APP_BASE_URL=https://34.8.100.239.nip.io` in `infra/k8s/overlays/gcp/patches/identity-service.yaml` and GKE `loghunt` namespace, and roll out updated `identity-service` and `web` containers per US2/AC1 (missing)
+- [X] T029 Add unit/integration tests in `tests/integration/googleIdentityVerification.test.ts` covering Google Identity registration, verification email dispatch, `oobCode` activation, unverified-login blocking, resend, and password change per FR-007 (missing)

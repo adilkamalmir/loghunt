@@ -34,6 +34,7 @@ export function App({ storeOverride }: AppProps = {}) {
     const params = new URLSearchParams(window.location.search);
     return (
       params.has('verifyEmailToken') ||
+      params.has('oobCode') ||
       params.has('resetToken')
     );
   });

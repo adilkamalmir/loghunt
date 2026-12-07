@@ -9,6 +9,7 @@ import {
 } from '@loghunt/contracts';
 import { hashPassword, verifyPassword } from '../crypto';
 import { LastAdminError, type IdentityRepo } from '../db';
+import { GoogleIdentityError, type GoogleIdentityProvider } from '../googleIdentity';
 import { clearRefreshCookie } from './auth';
 
 export function registerAccountRoutes(
@@ -19,9 +20,10 @@ export function registerAccountRoutes(
     emitAudit: (event: AuditEventInput) => Promise<void>;
     purgeUserRecords: (userId: string, correlationId: string) => Promise<void>;
     isProd: boolean;
+    googleIdentity?: GoogleIdentityProvider;
   },
 ) {
-  const { repo, verifier, emitAudit, purgeUserRecords, isProd } = deps;
+  const { repo, verifier, emitAudit, purgeUserRecords, isProd, googleIdentity } = deps;
 
   const selfGuard = async (request: FastifyRequest, reply: FastifyReply) => {
     const authHeader = request.headers.authorization;
@@ -124,6 +126,24 @@ export function registerAccountRoutes(
         code: 'invalid_credentials',
         correlationId: request.correlationId,
       });
+    }
+
+    if (googleIdentity) {
+      try {
+        const gSignIn = await googleIdentity.signInWithPassword(
+          user.email,
+          parsed.data.currentPassword,
+        );
+        await googleIdentity.updatePassword(gSignIn.idToken, parsed.data.newPassword);
+      } catch (err) {
+        if (!(err instanceof GoogleIdentityError && err.code === 'EMAIL_NOT_FOUND')) {
+          return reply.code(502).send({
+            error: 'Unable to update password with Google Identity Service right now.',
+            code: 'identity_provider_error',
+            correlationId: request.correlationId,
+          });
+        }
+      }
     }
 
     const nextHash = await hashPassword(parsed.data.newPassword);

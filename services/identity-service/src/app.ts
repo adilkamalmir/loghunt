@@ -10,6 +10,7 @@ import {
 } from '@loghunt/contracts';
 import type { IdentityKeyring } from './crypto';
 import type { IdentityRepo } from './db';
+import type { GoogleIdentityProvider } from './googleIdentity';
 import type { GoogleOidcProvider } from './googleOidc';
 import type { Mailer } from './mailer';
 import { registerAuthRoutes } from './routes/auth';
@@ -31,6 +32,7 @@ export interface IdentityAppDeps {
   isProd?: boolean;
   emailVerificationRequired?: boolean;
   googleOidc?: GoogleOidcProvider;
+  googleIdentity?: GoogleIdentityProvider;
   extraRoutes?: (
     app: FastifyInstance,
     ctx: {
@@ -40,6 +42,7 @@ export interface IdentityAppDeps {
       emitAudit: (event: AuditEventInput) => Promise<void>;
       purgeUserRecords: (userId: string, correlationId: string) => Promise<void>;
       isProd: boolean;
+      googleIdentity?: GoogleIdentityProvider;
     },
   ) => void;
 }
@@ -85,6 +88,7 @@ export async function buildIdentityApp(deps: IdentityAppDeps): Promise<FastifyIn
     isProd,
     emailVerificationRequired: deps.emailVerificationRequired ?? true,
     googleOidc: deps.googleOidc,
+    googleIdentity: deps.googleIdentity,
   });
 
   if (deps.extraRoutes) {
@@ -95,6 +99,7 @@ export async function buildIdentityApp(deps: IdentityAppDeps): Promise<FastifyIn
       emitAudit,
       purgeUserRecords,
       isProd,
+      googleIdentity: deps.googleIdentity,
     });
   }
 

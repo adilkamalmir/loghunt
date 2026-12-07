@@ -272,6 +272,7 @@ export const authEmailSchema = z
 export const resendVerificationSchema = z
   .object({
     email: authEmailSchema,
+    password: z.string().min(1).max(128).optional(),
   })
   .strict();
 

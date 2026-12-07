@@ -3,6 +3,7 @@ import { buildPgPoolConfig, type AuditEventInput } from '@loghunt/contracts';
 import { buildIdentityApp } from './app';
 import { createIdentityKeyring } from './crypto';
 import { PgIdentityRepo } from './db';
+import { createGoogleIdentityProvider } from './googleIdentity';
 import { createGoogleOidcProvider } from './googleOidc';
 import { createDisabledMailer, createSmtpMailer } from './mailer';
 import { registerAccountRoutes } from './routes/account';
@@ -57,6 +58,11 @@ const googleOidc =
       })
     : undefined;
 
+const googleIdentityApiKey = process.env.IDENTITY_PLATFORM_API_KEY?.trim();
+const googleIdentity = googleIdentityApiKey
+  ? createGoogleIdentityProvider({ apiKey: googleIdentityApiKey })
+  : undefined;
+
 const emitAudit = async (event: AuditEventInput) => {
   try {
     const token = await keyring.signServiceToken({
@@ -106,6 +112,7 @@ const app = await buildIdentityApp({
   isProd: process.env.NODE_ENV === 'production',
   emailVerificationRequired,
   googleOidc,
+  googleIdentity,
   extraRoutes: (instance, ctx) => {
     registerAccountRoutes(instance, ctx);
     registerAdminUserRoutes(instance, ctx);

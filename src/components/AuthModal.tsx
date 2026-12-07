@@ -25,7 +25,7 @@ function readInitialTokenParams(): {
     return { tab: 'signin', token: '', awaitingTokenVerify: false };
   }
   const params = new URLSearchParams(window.location.search);
-  const verifyEmailToken = params.get('verifyEmailToken');
+  const verifyEmailToken = params.get('verifyEmailToken') ?? params.get('oobCode');
   if (verifyEmailToken) {
     return { tab: 'register', token: verifyEmailToken, awaitingTokenVerify: true };
   }
@@ -101,7 +101,7 @@ export function AuthModal({ open, inline = false, auth, onClose, onAuthenticated
     setNotice(null);
     setBusy(true);
     try {
-      const res = await auth.resendVerificationEmail(email);
+      const res = await auth.resendVerificationEmail(email, password || undefined);
       setNotice(
         res.message ?? 'If your account is pending verification, a new verification link has been sent.',
       );

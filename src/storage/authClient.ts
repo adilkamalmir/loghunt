@@ -193,12 +193,18 @@ export class AuthClient {
     return (await res.json()) as { message: string };
   }
 
-  async resendVerificationEmail(email: string): Promise<{ accepted?: boolean; message?: string }> {
+  async resendVerificationEmail(
+    email: string,
+    password?: string,
+  ): Promise<{ accepted?: boolean; message?: string }> {
     const res = await fetch(apiUrl('/api/v1/auth/verify-email/resend'), {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({
+        email,
+        ...(password ? { password } : {}),
+      }),
     });
     if (!res.ok) {
       throw await parseError(res);

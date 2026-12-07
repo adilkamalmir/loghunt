@@ -16,6 +16,7 @@ import {
   type IdentityKeyring,
 } from '../crypto';
 import type { IdentityRepo } from '../db';
+import { GoogleIdentityError, type GoogleIdentityProvider } from '../googleIdentity';
 import { createPkcePair, type GoogleOidcProvider } from '../googleOidc';
 import type { Mailer } from '../mailer';
 
@@ -96,6 +97,7 @@ export function registerAuthRoutes(
     isProd: boolean;
     emailVerificationRequired?: boolean;
     googleOidc?: GoogleOidcProvider;
+    googleIdentity?: GoogleIdentityProvider;
   },
 ) {
   const {
@@ -107,6 +109,7 @@ export function registerAuthRoutes(
     isProd,
     emailVerificationRequired = true,
     googleOidc,
+    googleIdentity,
   } = deps;
 
   async function issueSessionResponse(
@@ -159,7 +162,7 @@ export function registerAuthRoutes(
     }
 
     const { email, password, consentPolicyVersion } = parsed.data;
-    if (emailVerificationRequired && !mailer.configured) {
+    if (emailVerificationRequired && !mailer.configured && !googleIdentity) {
       return reply.code(503).send({
         error: 'Email delivery is not configured on this server.',
         code: 'email_not_configured',
@@ -173,6 +176,27 @@ export function registerAuthRoutes(
       const userId = randomUUID();
       const passwordHash = await hashPassword(password);
       const autoVerify = !emailVerificationRequired;
+
+      if (!autoVerify && googleIdentity) {
+        try {
+          const gUser = await googleIdentity.signUpWithEmail(email, password);
+          await googleIdentity.sendVerificationEmail(gUser.idToken, appBaseUrl);
+        } catch (err) {
+          if (err instanceof GoogleIdentityError && err.code === 'EMAIL_EXISTS') {
+            return reply.code(202).send({
+              accepted: true,
+              autoVerified: false,
+              message: 'If this email is eligible, a verification link has been sent.',
+            });
+          }
+          return reply.code(503).send({
+            error: 'Unable to send verification email right now. Please try again later.',
+            code: 'email_delivery_failed',
+            correlationId: request.correlationId,
+          });
+        }
+      }
+
       await repo.createUser({
         id: userId,
         email,
@@ -184,7 +208,7 @@ export function registerAuthRoutes(
         consent: { policyVersion: consentPolicyVersion, scope: 'cloud_ei_storage' },
       });
 
-      if (!autoVerify) {
+      if (!autoVerify && !googleIdentity) {
         const token = generateOpaqueToken();
         await repo.createAuthToken({
           userId,
@@ -256,6 +280,20 @@ export function registerAuthRoutes(
         correlationId: request.correlationId,
       });
     }
+
+    if (googleIdentity) {
+      try {
+        const verified = await googleIdentity.confirmEmailVerification(parsed.data.token);
+        const user = await repo.findUserByEmail(verified.email);
+        if (user) {
+          await repo.markEmailVerified(user.id);
+          return { verified: true };
+        }
+      } catch {
+        // Fall through to local token verification if not a Google Identity oobCode
+      }
+    }
+
     const consumed = await repo.consumeAuthToken(
       'email_verification',
       hashOpaqueToken(parsed.data.token),
@@ -283,7 +321,7 @@ export function registerAuthRoutes(
       });
     }
 
-    if (!mailer.configured) {
+    if (!mailer.configured && !googleIdentity) {
       return reply.code(503).send({
         error: 'Email delivery is not configured on this server.',
         code: 'email_not_configured',
@@ -305,27 +343,45 @@ export function registerAuthRoutes(
 
     const existing = await repo.findUserByEmail(normalizedEmail);
     if (existing && existing.status === 'pending_verification' && !existing.emailVerified) {
-      const token = generateOpaqueToken();
-      await repo.createAuthToken({
-        userId: existing.id,
-        purpose: 'email_verification',
-        tokenHash: token.hash,
-        expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
-      });
-      const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
-      try {
-        await mailer.send({
-          to: existing.email,
-          subject: 'Verify your LogHunt email address',
-          text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
-          actionUrl: verifyUrl,
+      if (googleIdentity) {
+        if (parsed.data.password) {
+          try {
+            const gSignIn = await googleIdentity.signInWithPassword(
+              existing.email,
+              parsed.data.password,
+            );
+            if (gSignIn.emailVerified) {
+              await repo.markEmailVerified(existing.id);
+            } else {
+              await googleIdentity.sendVerificationEmail(gSignIn.idToken, appBaseUrl);
+            }
+          } catch {
+            // Non-enumerating fallback
+          }
+        }
+      } else {
+        const token = generateOpaqueToken();
+        await repo.createAuthToken({
+          userId: existing.id,
+          purpose: 'email_verification',
+          tokenHash: token.hash,
+          expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
         });
-      } catch {
-        return reply.code(503).send({
-          error: 'Unable to send verification email right now. Please try again later.',
-          code: 'email_delivery_failed',
-          correlationId: request.correlationId,
-        });
+        const verifyUrl = `${appBaseUrl}/?verifyEmailToken=${encodeURIComponent(token.raw)}`;
+        try {
+          await mailer.send({
+            to: existing.email,
+            subject: 'Verify your LogHunt email address',
+            text: `Verify your LogHunt account by visiting: ${verifyUrl}`,
+            actionUrl: verifyUrl,
+          });
+        } catch {
+          return reply.code(503).send({
+            error: 'Unable to send verification email right now. Please try again later.',
+            code: 'email_delivery_failed',
+            correlationId: request.correlationId,
+          });
+        }
       }
       await emitAudit({
         eventType: 'account.verification_resent',
@@ -355,9 +411,24 @@ export function registerAuthRoutes(
       });
     }
 
-    const user = await repo.findUserByEmail(parsed.data.email);
+    let user = await repo.findUserByEmail(parsed.data.email);
     const passwordOk =
       user && user.passwordHash ? await verifyPassword(parsed.data.password, user.passwordHash) : false;
+
+    if (user && passwordOk && user.status === 'pending_verification' && googleIdentity) {
+      try {
+        const gSignIn = await googleIdentity.signInWithPassword(
+          parsed.data.email,
+          parsed.data.password,
+        );
+        if (gSignIn.emailVerified) {
+          await repo.markEmailVerified(user.id);
+          user = await repo.findUserById(user.id);
+        }
+      } catch {
+        // Keep pending_verification if lookup fails
+      }
+    }
 
     if (user && passwordOk && user.status === 'pending_verification') {
       await emitAudit({
