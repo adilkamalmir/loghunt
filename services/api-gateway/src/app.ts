@@ -16,6 +16,7 @@ export function createDefaultFetcher(): DownstreamFetcher {
       method: init.method,
       headers: init.headers,
       body: init.body,
+      redirect: 'manual',
       signal: init.signal,
     });
     const body = await response.text();
