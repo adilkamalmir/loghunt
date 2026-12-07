@@ -291,3 +291,74 @@ export const changePasswordSchema = z
       });
     }
   });
+
+export const INBOUND_EMAIL_LIMITS = {
+  maxPayloadBytes: 1024 * 1024, // 1 MB
+  maxPendingDrafts: 50,
+  draftTtlDays: 30,
+} as const;
+
+export const forwardingAliasResponseSchema = z
+  .object({
+    enabled: z.boolean(),
+    forwardingAddress: z.string().nullable(),
+    createdAt: z.string().datetime({ offset: true }).nullable(),
+  })
+  .strict();
+
+export type ForwardingAliasResponse = z.infer<typeof forwardingAliasResponseSchema>;
+
+export const inboundEmailPayloadSchema = z
+  .object({
+    recipientAlias: z.string().trim().min(1).max(128),
+    senderEmail: authEmailSchema,
+    spfPass: z.boolean(),
+    dkimPass: z.boolean(),
+    subject: z.string().trim().max(500).default(''),
+    receivedAt: z.string().datetime({ offset: true }),
+    textBody: z.string().max(INBOUND_EMAIL_LIMITS.maxPayloadBytes).optional(),
+    htmlBody: z.string().max(INBOUND_EMAIL_LIMITS.maxPayloadBytes).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if ((!data.textBody || data.textBody.trim().length === 0) && (!data.htmlBody || data.htmlBody.trim().length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['textBody'],
+        message: 'Either textBody or htmlBody must be non-empty.',
+      });
+    }
+  });
+
+export type InboundEmailPayload = z.infer<typeof inboundEmailPayloadSchema>;
+
+export const stagedEmailDraftSchema = z
+  .object({
+    id: z.string().uuid(),
+    activityDate: activityDateSchema,
+    organization: noSinString(FIELD_LIMITS.organizationMax, 'Employer / Organization').default(''),
+    position: noSinString(FIELD_LIMITS.positionMax, 'Position / Work Sought').default(''),
+    contactMethod: z.enum(CONTACT_METHODS),
+    outcome: z.enum(ACTIVITY_OUTCOMES),
+    jobUrl: safeJobUrlSchema.default(''),
+    contactInfo: noSinString(FIELD_LIMITS.contactInfoMax, 'Contact Info / Reference').default(''),
+    notes: noSinString(FIELD_LIMITS.notesMax, 'Notes').default(''),
+    duplicateWarning: z.boolean(),
+    sinRedactedWarning: z.boolean(),
+    missingFields: z.array(z.enum(['organization', 'position', 'activityDate'])),
+    createdAt: z.string().datetime({ offset: true }),
+    expiresAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
+export type StagedEmailDraft = z.infer<typeof stagedEmailDraftSchema>;
+
+export const confirmDraftRequestSchema = applyEntryConditionalRules(
+  entryBaseSchema
+    .extend({
+      category: z.literal('job_application'),
+    })
+    .strict(),
+);
+
+export type ConfirmDraftRequest = z.infer<typeof confirmDraftRequestSchema>;

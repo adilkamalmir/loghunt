@@ -1,0 +1,233 @@
+openapi: 3.1.0
+info:
+  title: LogHunt Inbound Email Confirmation Capture API
+  version: 1.0.0
+  description: >
+    Contracts for claimant forwarding alias management, staged email draft review,
+    and authenticated inbound email webhook processing.
+paths:
+  /v2/auth/forwarding-alias:
+    get:
+      summary: Get current claimant's active forwarding alias (if any)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active alias metadata or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForwardingAliasResponse"
+        "401":
+          description: Unauthorized
+    post:
+      summary: Enable or rotate the claimant's forwarding alias
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Newly active forwarding alias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForwardingAliasResponse"
+    delete:
+      summary: Disable/revoke the claimant's active forwarding alias
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Alias revoked
+
+  /v2/records/email-drafts:
+    get:
+      summary: List non-expired staged email drafts for the authenticated claimant
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of staged drafts (max 50)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [drafts]
+                properties:
+                  drafts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StagedEmailDraft"
+
+  /v2/records/email-drafts/{draftId}/confirm:
+    post:
+      summary: Confirm and save a staged draft as a JobSearchEntry
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmDraftRequest"
+      responses:
+        "201":
+          description: JobSearchEntry created and staged draft deleted
+        "400":
+          description: Validation error (including 9-digit SIN detection)
+        "404":
+          description: Draft not found or expired
+
+  /v2/records/email-drafts/{draftId}:
+    delete:
+      summary: Dismiss and delete a staged draft
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Draft deleted
+
+  /v2/inbound/email:
+    post:
+      summary: Authenticated inbound email webhook (max 1 MB, attachments stripped)
+      security:
+        - webhookSecret: []
+      responses:
+        "202":
+          description: Accepted (or non-leaking rejection for unknown/unverified alias)
+        "401":
+          description: Invalid webhook secret
+        "413":
+          description: Payload exceeds 1 MB limit
+        "429":
+          description: Rate limit exceeded
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    webhookSecret:
+      type: apiKey
+      in: header
+      name: X-LogHunt-Inbound-Secret
+
+  schemas:
+    ForwardingAliasResponse:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        forwardingAddress:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    StagedEmailDraft:
+      type: object
+      required:
+        - id
+        - activityDate
+        - contactMethod
+        - outcome
+        - duplicateWarning
+        - sinRedactedWarning
+        - missingFields
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        activityDate:
+          type: string
+          format: date
+        organization:
+          type: string
+          maxLength: 150
+        position:
+          type: string
+          maxLength: 150
+        contactMethod:
+          type: string
+        outcome:
+          type: string
+        jobUrl:
+          type: string
+          maxLength: 500
+        contactInfo:
+          type: string
+          maxLength: 200
+        notes:
+          type: string
+          maxLength: 1000
+        duplicateWarning:
+          type: boolean
+        sinRedactedWarning:
+          type: boolean
+        missingFields:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+
+    ConfirmDraftRequest:
+      type: object
+      required:
+        - activityDate
+        - category
+        - organization
+        - position
+        - contactMethod
+        - outcome
+      properties:
+        activityDate:
+          type: string
+          format: date
+        category:
+          type: string
+          enum: [job_application]
+        organization:
+          type: string
+          minLength: 1
+          maxLength: 150
+        position:
+          type: string
+          minLength: 1
+          maxLength: 150
+        contactMethod:
+          type: string
+        outcome:
+          type: string
+        jobUrl:
+          type: string
+          maxLength: 500
+        contactInfo:
+          type: string
+          maxLength: 200
+        notes:
+          type: string
+          maxLength: 1000

@@ -20,6 +20,9 @@ export const AUDIT_EVENT_TYPES = [
   'account.deleted',
   'records.backup.imported',
   'records.purged',
+  'forwarding_alias.updated',
+  'forwarding_alias.revoked',
+  'records.email_draft.processed',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

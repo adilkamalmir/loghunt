@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AuthSessionUser } from '../storage/authClient';
+import { authClient, type AuthSessionUser } from '../storage/authClient';
+import { EmailForwardingClient } from '../storage/emailForwardingClient';
 import type { ImportResult } from '../storage/entryStore';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ForwardingAliasSettings } from './ForwardingAliasSettings';
 
 interface AccountDrawerProps {
   open: boolean;
@@ -34,6 +36,7 @@ export function AccountDrawer({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [forwardingClient] = useState(() => new EmailForwardingClient(authClient));
 
   useEffect(() => {
     if (!open) return;
@@ -198,6 +201,8 @@ export function AccountDrawer({
                 </div>
               </div>
             )}
+
+            {isClaimant && <ForwardingAliasSettings client={forwardingClient} />}
 
             {onChangePassword && (
               <form

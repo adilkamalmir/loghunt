@@ -8,13 +8,15 @@ import { EntryForm } from './components/EntryForm';
 import { EntryList } from './components/EntryList';
 import { GuidanceDrawer } from './components/GuidanceDrawer';
 import { Layout } from './components/Layout';
+import { StagedEmailDraftsPanel } from './components/StagedEmailDraftsPanel';
 import { SummaryBar } from './components/SummaryBar';
 import { WelcomePage } from './components/WelcomePage';
 import { computeActivitySummary } from './domain/summary';
-import type { JobSearchEntry, JobSearchEntryInput, WorkspaceMeta } from './domain/types';
+import type { JobSearchEntry, JobSearchEntryInput, StagedEmailDraft, WorkspaceMeta } from './domain/types';
 import { deriveBackupReminderState, serializeBackup } from './export/portableBackup';
 import { authClient, type AuthSessionUser } from './storage/authClient';
 import { CloudApiEntryStore } from './storage/cloudApiStore';
+import { EmailForwardingClient } from './storage/emailForwardingClient';
 import { createEntryStore, type EntryStore } from './storage/entryStore';
 
 interface AppProps {
@@ -43,6 +45,8 @@ export function App({ storeOverride }: AppProps = {}) {
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [adminViewOpen, setAdminViewOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthSessionUser | null>(null);
+  const [stagedDrafts, setStagedDrafts] = useState<StagedEmailDraft[]>([]);
+  const [forwardingClient] = useState(() => new EmailForwardingClient(authClient));
   const [isLoading, setIsLoading] = useState(true);
   const [appError, setAppError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
@@ -80,13 +84,20 @@ export function App({ storeOverride }: AppProps = {}) {
         const cloudStore = new CloudApiEntryStore(authClient);
         setStore(cloudStore);
         await refreshFromStore(cloudStore);
+        try {
+          const drafts = await forwardingClient.listStagedDrafts();
+          setStagedDrafts(drafts);
+        } catch {
+          setStagedDrafts([]);
+        }
         setAdminViewOpen(false);
       } else {
         setEntries([]);
+        setStagedDrafts([]);
         setAdminViewOpen(true);
       }
     },
-    [refreshFromStore],
+    [forwardingClient, refreshFromStore],
   );
 
   const resetToWelcomeGate = useCallback(() => {
@@ -296,6 +307,17 @@ export function App({ storeOverride }: AppProps = {}) {
             changesSinceBackup={workspaceMeta?.changesSinceBackup ?? 0}
             onDownloadBackup={handleDownloadBackup}
           />
+          {authUser?.roles.includes('claimant') && (
+            <StagedEmailDraftsPanel
+              drafts={stagedDrafts}
+              client={forwardingClient}
+              onDraftResolved={async () => {
+                if (store) await refreshFromStore(store);
+                const drafts = await forwardingClient.listStagedDrafts();
+                setStagedDrafts(drafts);
+              }}
+            />
+          )}
           <EntryForm
             editingEntry={editingEntry}
             storageMode={store?.mode ?? 'indexeddb'}

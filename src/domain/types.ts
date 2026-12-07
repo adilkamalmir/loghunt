@@ -1,3 +1,5 @@
+export type { StagedEmailDraft } from '@loghunt/contracts';
+
 export type ActivityCategory =
   | 'job_application'
   | 'employer_contact'

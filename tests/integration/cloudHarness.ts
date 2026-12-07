@@ -81,11 +81,14 @@ export async function createCloudTestHarness(options: { googleOidc?: GoogleOidcP
     });
   };
 
+  const inboundSecret = 'test-inbound-secret';
+
   const recordsApp = buildRecordsApp({
     repo: recordsRepo,
     cipher,
     verifier,
     emitAudit,
+    inboundSecret,
     extraRoutes: (instance, ctx) => {
       registerBackupRoutes(instance, ctx);
       registerInternalPurgeRoute(instance, ctx);
@@ -118,6 +121,7 @@ export async function createCloudTestHarness(options: { googleOidc?: GoogleOidcP
     emitAudit,
     purgeUserRecords,
     googleOidc: options.googleOidc,
+    inboundSecret,
     extraRoutes: (instance, ctx) => {
       registerAccountRoutes(instance, ctx);
       registerAdminUserRoutes(instance, ctx);
@@ -145,6 +149,7 @@ export async function createCloudTestHarness(options: { googleOidc?: GoogleOidcP
           makeInjectFetcher(auditApp),
         ),
         emitAudit,
+        inboundSecret,
       }),
   });
 
@@ -192,6 +197,7 @@ export async function createCloudTestHarness(options: { googleOidc?: GoogleOidcP
     auditRepo,
     mailer,
     keyring,
+    inboundSecret,
     registerAndLoginClaimant,
   };
 }

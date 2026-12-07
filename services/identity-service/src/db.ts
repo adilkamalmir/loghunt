@@ -42,6 +42,15 @@ export interface AuthTokenRecord {
   createdAt: string;
 }
 
+export interface ForwardingAliasRecord {
+  id: string;
+  userId: string;
+  aliasToken: string;
+  status: 'active' | 'revoked';
+  createdAt: string;
+  revokedAt: string | null;
+}
+
 export class LastAdminError extends Error {
   constructor() {
     super('Cannot remove or disable the last active administrator account.');
@@ -97,6 +106,10 @@ export interface IdentityRepo {
   updateUserRoles(userId: string, roles: RoleName[]): Promise<UserAccountRecord | null>;
   deleteUser(userId: string): Promise<boolean>;
   ensureNotLastAdmin(userId: string): Promise<void>;
+  getActiveForwardingAlias(userId: string): Promise<ForwardingAliasRecord | null>;
+  rotateOrEnableForwardingAlias(userId: string, aliasToken: string): Promise<ForwardingAliasRecord>;
+  revokeForwardingAlias(userId: string): Promise<boolean>;
+  verifyForwardingAliasSender(aliasToken: string, senderEmail: string): Promise<{ userId: string } | null>;
 }
 
 export class InMemoryIdentityRepo implements IdentityRepo {
@@ -104,6 +117,7 @@ export class InMemoryIdentityRepo implements IdentityRepo {
   private consents = new Map<string, ConsentRecord[]>();
   private sessions = new Map<string, SessionRecord>();
   private tokens = new Map<string, AuthTokenRecord>();
+  private aliases = new Map<string, ForwardingAliasRecord>();
 
   async findUserByEmail(email: string) {
     const norm = email.trim().toLowerCase();
@@ -345,7 +359,72 @@ export class InMemoryIdentityRepo implements IdentityRepo {
     for (const [tid, t] of this.tokens.entries()) {
       if (t.userId === userId) this.tokens.delete(tid);
     }
+    for (const [aid, a] of this.aliases.entries()) {
+      if (a.userId === userId) this.aliases.delete(aid);
+    }
     return existed;
+  }
+
+  async getActiveForwardingAlias(userId: string) {
+    for (const a of this.aliases.values()) {
+      if (a.userId === userId && a.status === 'active') {
+        return { ...a };
+      }
+    }
+    return null;
+  }
+
+  async rotateOrEnableForwardingAlias(userId: string, aliasToken: string) {
+    const now = new Date().toISOString();
+    for (const a of this.aliases.values()) {
+      if (a.userId === userId && a.status === 'active') {
+        a.status = 'revoked';
+        a.revokedAt = now;
+      }
+    }
+    const rec: ForwardingAliasRecord = {
+      id: randomUUID(),
+      userId,
+      aliasToken,
+      status: 'active',
+      createdAt: now,
+      revokedAt: null,
+    };
+    this.aliases.set(rec.id, rec);
+    return { ...rec };
+  }
+
+  async revokeForwardingAlias(userId: string) {
+    const now = new Date().toISOString();
+    let revoked = false;
+    for (const a of this.aliases.values()) {
+      if (a.userId === userId && a.status === 'active') {
+        a.status = 'revoked';
+        a.revokedAt = now;
+        revoked = true;
+      }
+    }
+    return revoked;
+  }
+
+  async verifyForwardingAliasSender(aliasToken: string, senderEmail: string) {
+    const normSender = senderEmail.trim().toLowerCase();
+    for (const a of this.aliases.values()) {
+      if (a.aliasToken === aliasToken && a.status === 'active') {
+        const user = this.users.get(a.userId);
+        if (
+          user &&
+          user.status === 'active' &&
+          user.emailVerified &&
+          user.roles.includes('claimant') &&
+          user.email === normSender
+        ) {
+          return { userId: user.id };
+        }
+        return null;
+      }
+    }
+    return null;
   }
 }
 
@@ -674,5 +753,74 @@ export class PgIdentityRepo implements IdentityRepo {
     await this.ensureNotLastAdmin(userId);
     const res = await this.pool.query('DELETE FROM users WHERE id = $1', [userId]);
     return (res.rowCount ?? 0) > 0;
+  }
+
+  private mapAlias(row: Record<string, unknown>): ForwardingAliasRecord {
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      aliasToken: String(row.alias_token),
+      status: row.status as 'active' | 'revoked',
+      createdAt: new Date(String(row.created_at)).toISOString(),
+      revokedAt: row.revoked_at ? new Date(String(row.revoked_at)).toISOString() : null,
+    };
+  }
+
+  async getActiveForwardingAlias(userId: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM forwarding_aliases WHERE user_id = $1 AND status = 'active' LIMIT 1`,
+      [userId],
+    );
+    return res.rows[0] ? this.mapAlias(res.rows[0]) : null;
+  }
+
+  async rotateOrEnableForwardingAlias(userId: string, aliasToken: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE forwarding_aliases SET status = 'revoked', revoked_at = NOW()
+         WHERE user_id = $1 AND status = 'active'`,
+        [userId],
+      );
+      const res = await client.query(
+        `INSERT INTO forwarding_aliases (id, user_id, alias_token, status)
+         VALUES ($1, $2, $3, 'active') RETURNING *`,
+        [randomUUID(), userId, aliasToken],
+      );
+      await client.query('COMMIT');
+      return this.mapAlias(res.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async revokeForwardingAlias(userId: string) {
+    const res = await this.pool.query(
+      `UPDATE forwarding_aliases SET status = 'revoked', revoked_at = NOW()
+       WHERE user_id = $1 AND status = 'active'`,
+      [userId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async verifyForwardingAliasSender(aliasToken: string, senderEmail: string) {
+    const res = await this.pool.query(
+      `SELECT u.id AS user_id
+       FROM forwarding_aliases fa
+       JOIN users u ON u.id = fa.user_id
+       WHERE fa.alias_token = $1
+         AND fa.status = 'active'
+         AND u.status = 'active'
+         AND u.email_verified = TRUE
+         AND 'claimant' = ANY(u.roles)
+         AND u.email = $2
+       LIMIT 1`,
+      [aliasToken, senderEmail.trim().toLowerCase()],
+    );
+    return res.rows[0] ? { userId: String(res.rows[0].user_id) } : null;
   }
 }

@@ -1,5 +1,11 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AuditEventInput, TokenVerifier } from '@loghunt/contracts';
+import {
+  INBOUND_EMAIL_LIMITS,
+  inboundEmailPayloadSchema,
+  type AuditEventInput,
+  type TokenVerifier,
+} from '@loghunt/contracts';
 import { sendProxyReply } from './app';
 import { createGatewayAuthGuard } from './authMiddleware';
 import { CircuitOpenError, ResilientServiceProxy } from './proxy';
@@ -33,9 +39,11 @@ export function registerGatewayRoutes(
     recordsProxy: ResilientServiceProxy;
     auditProxy: ResilientServiceProxy;
     emitAudit?: (event: AuditEventInput) => Promise<void>;
+    inboundSecret?: string;
   },
 ) {
   const { verifier, identityProxy, recordsProxy, auditProxy, emitAudit } = deps;
+  const inboundSecret = deps.inboundSecret ?? process.env.INBOUND_EMAIL_WEBHOOK_SECRET ?? '';
 
   const auditDenied = async (req: FastifyRequest, reasonCode: string) => {
     if (!emitAudit) return;
@@ -154,6 +162,125 @@ export function registerGatewayRoutes(
     '/api/v1/backup/import',
     { preHandler: backupGuard, bodyLimit: 5 * 1024 * 1024 + 64 * 1024 },
     (req, reply) => forward(recordsProxy, '/v1/backup/import', req, reply),
+  );
+
+  // Claimant forwarding alias & staged email draft routes
+  app.get('/api/v1/auth/forwarding-alias', { preHandler: entriesGuard }, (req, reply) =>
+    forward(identityProxy, '/v1/auth/forwarding-alias', req, reply),
+  );
+  app.post('/api/v1/auth/forwarding-alias', { preHandler: entriesGuard }, (req, reply) =>
+    forward(identityProxy, '/v1/auth/forwarding-alias', req, reply),
+  );
+  app.delete('/api/v1/auth/forwarding-alias', { preHandler: entriesGuard }, (req, reply) =>
+    forward(identityProxy, '/v1/auth/forwarding-alias', req, reply),
+  );
+
+  app.get('/api/v1/records/email-drafts', { preHandler: entriesGuard }, (req, reply) =>
+    forward(recordsProxy, '/v1/email-drafts', req, reply),
+  );
+  app.post(
+    '/api/v1/records/email-drafts/:draftId/confirm',
+    { preHandler: entriesGuard },
+    (req, reply) => {
+      const { draftId } = req.params as { draftId: string };
+      return forward(
+        recordsProxy,
+        `/v1/email-drafts/${encodeURIComponent(draftId)}/confirm`,
+        req,
+        reply,
+      );
+    },
+  );
+  app.delete('/api/v1/records/email-drafts/:draftId', { preHandler: entriesGuard }, (req, reply) => {
+    const { draftId } = req.params as { draftId: string };
+    return forward(recordsProxy, `/v1/email-drafts/${encodeURIComponent(draftId)}`, req, reply);
+  });
+
+  // Public authenticated inbound email webhook (1 MB cap, attachments stripped)
+  app.post(
+    '/api/v1/inbound/email',
+    {
+      bodyLimit: INBOUND_EMAIL_LIMITS.maxPayloadBytes,
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const provided = String(req.headers['x-loghunt-inbound-secret'] ?? '');
+      const bufA = Buffer.from(provided);
+      const bufB = Buffer.from(inboundSecret);
+      if (!inboundSecret || bufA.length !== bufB.length || !timingSafeEqual(bufA, bufB)) {
+        return reply.code(401).send({
+          error: 'Unauthorized inbound webhook.',
+          code: 'unauthorized',
+          correlationId: req.correlationId,
+        });
+      }
+
+      const rawBody =
+        req.body && typeof req.body === 'object'
+          ? { ...(req.body as Record<string, unknown>) }
+          : {};
+      delete rawBody.attachments;
+
+      const parsed = inboundEmailPayloadSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Invalid inbound email payload.',
+          code: 'validation_error',
+          correlationId: req.correlationId,
+        });
+      }
+
+      if (!parsed.data.spfPass || !parsed.data.dkimPass) {
+        return reply.code(202).send({ status: 'accepted' });
+      }
+
+      try {
+        const verifyRes = await identityProxy.forward({
+          method: 'POST',
+          path: '/internal/v1/forwarding-alias/verify',
+          headers: {
+            'content-type': 'application/json',
+            'x-correlation-id': req.correlationId,
+            'x-loghunt-inbound-secret': inboundSecret,
+          },
+          body: JSON.stringify({
+            aliasToken: parsed.data.recipientAlias,
+            senderEmail: parsed.data.senderEmail,
+          }),
+        });
+
+        if (verifyRes.status !== 200) {
+          return reply.code(202).send({ status: 'accepted' });
+        }
+        const verifyJson = JSON.parse(verifyRes.body) as { verified?: boolean; userId?: string | null };
+        if (!verifyJson.verified || !verifyJson.userId) {
+          return reply.code(202).send({ status: 'accepted' });
+        }
+
+        const processRes = await recordsProxy.forward({
+          method: 'POST',
+          path: '/internal/v1/inbound-email',
+          headers: {
+            'content-type': 'application/json',
+            'x-correlation-id': req.correlationId,
+            'x-loghunt-inbound-secret': inboundSecret,
+          },
+          body: JSON.stringify({
+            userId: verifyJson.userId,
+            payload: parsed.data,
+          }),
+        });
+
+        return sendProxyReply(reply, processRes);
+      } catch (err) {
+        const status = err instanceof CircuitOpenError ? 503 : 502;
+        return reply.code(status).send({
+          error: 'Downstream service temporarily unavailable.',
+          code: 'service_unavailable',
+          correlationId: req.correlationId,
+        });
+      }
+    },
   );
 
   // Admin-only routes (privacy-restricted: users metadata & redacted audit log only)

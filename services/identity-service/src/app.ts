@@ -14,6 +14,7 @@ import type { GoogleIdentityProvider } from './googleIdentity';
 import type { GoogleOidcProvider } from './googleOidc';
 import type { Mailer } from './mailer';
 import { registerAuthRoutes } from './routes/auth';
+import { registerForwardingAliasRoutes } from './routes/forwardingAlias';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -33,6 +34,8 @@ export interface IdentityAppDeps {
   emailVerificationRequired?: boolean;
   googleOidc?: GoogleOidcProvider;
   googleIdentity?: GoogleIdentityProvider;
+  inboundEmailDomain?: string;
+  inboundSecret?: string;
   extraRoutes?: (
     app: FastifyInstance,
     ctx: {
@@ -89,6 +92,14 @@ export async function buildIdentityApp(deps: IdentityAppDeps): Promise<FastifyIn
     emailVerificationRequired: deps.emailVerificationRequired ?? true,
     googleOidc: deps.googleOidc,
     googleIdentity: deps.googleIdentity,
+  });
+
+  registerForwardingAliasRoutes(app, {
+    repo: deps.repo,
+    verifier,
+    emitAudit,
+    inboundEmailDomain: deps.inboundEmailDomain,
+    inboundSecret: deps.inboundSecret,
   });
 
   if (deps.extraRoutes) {

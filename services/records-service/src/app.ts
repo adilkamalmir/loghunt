@@ -8,12 +8,14 @@ import {
 import type { RecordsRepo } from './db';
 import type { FieldCipher } from './fieldCrypto';
 import { registerEntryRoutes } from './routes/entries';
+import { registerEmailDraftRoutes } from './routes/emailDrafts';
 
 export interface RecordsAppDeps {
   repo: RecordsRepo;
   cipher: FieldCipher;
   verifier: TokenVerifier;
   emitAudit?: (event: AuditEventInput) => Promise<void>;
+  inboundSecret?: string;
   extraRoutes?: (
     app: FastifyInstance,
     ctx: {
@@ -63,6 +65,14 @@ export function buildRecordsApp(deps: RecordsAppDeps): FastifyInstance {
     cipher: deps.cipher,
     verifier: deps.verifier,
     emitAudit,
+  });
+
+  registerEmailDraftRoutes(app, {
+    repo: deps.repo,
+    cipher: deps.cipher,
+    verifier: deps.verifier,
+    emitAudit,
+    inboundSecret: deps.inboundSecret,
   });
 
   if (deps.extraRoutes) {

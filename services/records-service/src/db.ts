@@ -14,6 +14,21 @@ export interface StoredCloudEntryRow {
   updatedAt: string;
 }
 
+export interface StoredStagedEmailDraftRow {
+  userId: string;
+  id: string;
+  activityDate: string;
+  contactMethod: ContactMethod;
+  outcome: ActivityOutcome;
+  encryptedPayload: string;
+  encryptionKeyVersion: string;
+  duplicateWarning: boolean;
+  sinRedactedWarning: boolean;
+  missingFields: Array<'organization' | 'position' | 'activityDate'>;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface RecordsRepo {
   listByOwner(
     ownerId: string,
@@ -29,10 +44,20 @@ export interface RecordsRepo {
     mode: 'merge' | 'replace',
   ): Promise<{ addedCount: number; skippedDuplicateCount: number; totalCount: number }>;
   purgeOwner(ownerId: string): Promise<number>;
+  createStagedDraft(row: StoredStagedEmailDraftRow, maxPending: number): Promise<void>;
+  listStagedDrafts(userId: string): Promise<StoredStagedEmailDraftRow[]>;
+  getStagedDraft(userId: string, id: string): Promise<StoredStagedEmailDraftRow | null>;
+  confirmStagedDraft(
+    userId: string,
+    draftId: string,
+    entryRow: StoredCloudEntryRow,
+  ): Promise<boolean>;
+  deleteStagedDraft(userId: string, id: string): Promise<boolean>;
 }
 
 export class InMemoryRecordsRepo implements RecordsRepo {
   private rows = new Map<string, StoredCloudEntryRow>();
+  private drafts = new Map<string, StoredStagedEmailDraftRow>();
 
   private key(ownerId: string, id: string) {
     return `${ownerId}:${id}`;
@@ -109,7 +134,62 @@ export class InMemoryRecordsRepo implements RecordsRepo {
         deleted += 1;
       }
     }
+    for (const [k, d] of this.drafts.entries()) {
+      if (d.userId === ownerId) {
+        this.drafts.delete(k);
+      }
+    }
     return deleted;
+  }
+
+  private purgeExpiredInMemory(userId: string) {
+    const nowIso = new Date().toISOString();
+    for (const [k, d] of this.drafts.entries()) {
+      if (d.userId === userId && d.expiresAt <= nowIso) {
+        this.drafts.delete(k);
+      }
+    }
+  }
+
+  async createStagedDraft(row: StoredStagedEmailDraftRow, maxPending: number) {
+    this.purgeExpiredInMemory(row.userId);
+    const existing = Array.from(this.drafts.values())
+      .filter((d) => d.userId === row.userId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    while (existing.length >= maxPending) {
+      const oldest = existing.shift();
+      if (oldest) {
+        this.drafts.delete(this.key(row.userId, oldest.id));
+      }
+    }
+    this.drafts.set(this.key(row.userId, row.id), { ...row, missingFields: [...row.missingFields] });
+  }
+
+  async listStagedDrafts(userId: string) {
+    this.purgeExpiredInMemory(userId);
+    return Array.from(this.drafts.values())
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((d) => ({ ...d, missingFields: [...d.missingFields] }));
+  }
+
+  async getStagedDraft(userId: string, id: string) {
+    this.purgeExpiredInMemory(userId);
+    const d = this.drafts.get(this.key(userId, id));
+    return d ? { ...d, missingFields: [...d.missingFields] } : null;
+  }
+
+  async confirmStagedDraft(userId: string, draftId: string, entryRow: StoredCloudEntryRow) {
+    this.purgeExpiredInMemory(userId);
+    const k = this.key(userId, draftId);
+    if (!this.drafts.has(k)) return false;
+    this.drafts.delete(k);
+    this.rows.set(this.key(userId, entryRow.id), { ...entryRow });
+    return true;
+  }
+
+  async deleteStagedDraft(userId: string, id: string) {
+    return this.drafts.delete(this.key(userId, id));
   }
 }
 
@@ -274,9 +354,150 @@ export class PgRecordsRepo implements RecordsRepo {
   }
 
   async purgeOwner(ownerId: string) {
+    await this.pool.query('DELETE FROM staged_email_drafts WHERE user_id = $1', [ownerId]);
     const res = await this.pool.query('DELETE FROM job_search_entries WHERE owner_id = $1', [
       ownerId,
     ]);
     return res.rowCount ?? 0;
+  }
+
+  private mapDraftRow(row: Record<string, unknown>): StoredStagedEmailDraftRow {
+    return {
+      userId: String(row.user_id),
+      id: String(row.id),
+      activityDate:
+        row.activity_date instanceof Date
+          ? row.activity_date.toISOString().slice(0, 10)
+          : String(row.activity_date).slice(0, 10),
+      contactMethod: row.contact_method as ContactMethod,
+      outcome: row.outcome as ActivityOutcome,
+      encryptedPayload: String(row.encrypted_payload),
+      encryptionKeyVersion: String(row.encryption_key_version),
+      duplicateWarning: Boolean(row.duplicate_warning),
+      sinRedactedWarning: Boolean(row.sin_redacted_warning),
+      missingFields: (row.missing_fields as Array<'organization' | 'position' | 'activityDate'>) ?? [],
+      createdAt: new Date(String(row.created_at)).toISOString(),
+      expiresAt: new Date(String(row.expires_at)).toISOString(),
+    };
+  }
+
+  async createStagedDraft(row: StoredStagedEmailDraftRow, maxPending: number) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'DELETE FROM staged_email_drafts WHERE user_id = $1 AND expires_at <= NOW()',
+        [row.userId],
+      );
+      await client.query(
+        `DELETE FROM staged_email_drafts
+         WHERE id IN (
+           SELECT id FROM staged_email_drafts
+           WHERE user_id = $1
+           ORDER BY created_at DESC
+           OFFSET $2
+         )`,
+        [row.userId, Math.max(0, maxPending - 1)],
+      );
+      await client.query(
+        `INSERT INTO staged_email_drafts (
+          id, user_id, activity_date, contact_method, outcome,
+          encrypted_payload, encryption_key_version, duplicate_warning,
+          sin_redacted_warning, missing_fields, created_at, expires_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          row.id,
+          row.userId,
+          row.activityDate,
+          row.contactMethod,
+          row.outcome,
+          row.encryptedPayload,
+          row.encryptionKeyVersion,
+          row.duplicateWarning,
+          row.sinRedactedWarning,
+          row.missingFields,
+          row.createdAt,
+          row.expiresAt,
+        ],
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listStagedDrafts(userId: string) {
+    await this.pool.query(
+      'DELETE FROM staged_email_drafts WHERE user_id = $1 AND expires_at <= NOW()',
+      [userId],
+    );
+    const res = await this.pool.query(
+      `SELECT * FROM staged_email_drafts
+       WHERE user_id = $1 AND expires_at > NOW()
+       ORDER BY created_at DESC`,
+      [userId],
+    );
+    return res.rows.map((r) => this.mapDraftRow(r));
+  }
+
+  async getStagedDraft(userId: string, id: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM staged_email_drafts
+       WHERE user_id = $1 AND id = $2 AND expires_at > NOW()`,
+      [userId, id],
+    );
+    return res.rows[0] ? this.mapDraftRow(res.rows[0]) : null;
+  }
+
+  async confirmStagedDraft(userId: string, draftId: string, entryRow: StoredCloudEntryRow) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const delRes = await client.query(
+        `DELETE FROM staged_email_drafts
+         WHERE user_id = $1 AND id = $2 AND expires_at > NOW()`,
+        [userId, draftId],
+      );
+      if ((delRes.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      await client.query(
+        `INSERT INTO job_search_entries (
+          owner_id, id, activity_date, category, contact_method, outcome,
+          encrypted_payload, encryption_key_version, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          entryRow.ownerId,
+          entryRow.id,
+          entryRow.activityDate,
+          entryRow.category,
+          entryRow.contactMethod,
+          entryRow.outcome,
+          entryRow.encryptedPayload,
+          entryRow.encryptionKeyVersion,
+          entryRow.createdAt,
+          entryRow.updatedAt,
+        ],
+      );
+      await client.query('COMMIT');
+      return true;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async deleteStagedDraft(userId: string, id: string) {
+    const res = await this.pool.query(
+      'DELETE FROM staged_email_drafts WHERE user_id = $1 AND id = $2',
+      [userId, id],
+    );
+    return (res.rowCount ?? 0) > 0;
   }
 }
