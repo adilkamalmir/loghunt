@@ -108,3 +108,9 @@ description: "Task list for GitHub Pages Publishing & Cloud Backend Separation"
 
 - [X] T014 Prefix all `/api/v1/...` requests in `src/storage/authClient.ts` and `src/storage/cloudApiStore.ts` with `import.meta.env.VITE_API_BASE_URL` (defaulting to `''` for local/same-origin) per FR-004 and US2/AC1 (missing)
 - [X] T015 Set `VITE_API_BASE_URL=https://34.8.100.239.nip.io` in GitHub Actions Variables via `gh variable set` and re-deploy GitHub Pages per FR-004 (missing)
+
+---
+
+## Phase 9: Convergence
+
+- [X] T016 Redeploy Cloud Run service `loghunt-git` (`europe-west1`) from `main` so `CORS_ALLOWED_ORIGINS` multi-origin support is live and `https://adilkamalmir.github.io` passes CORS preflight per FR-005 and US2/AC2 (partial)

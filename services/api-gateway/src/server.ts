@@ -24,7 +24,7 @@ const emitAudit = createServiceAuditEmitter({
 
 const app = buildGatewayApp({
   verifier,
-  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:8080',
+  corsOrigin: process.env.CORS_ORIGIN ?? process.env.CORS_ALLOWED_ORIGINS,
   registerRoutes: (instance, v) =>
     registerGatewayRoutes(instance, {
       verifier: v,

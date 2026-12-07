@@ -12,7 +12,7 @@ spec:
             - name: NODE_ENV
               value: production
             - name: CORS_ORIGIN
-              value: https://loghunt.example.ca
+              value: https://adilkamalmir.github.io,https://34.8.100.239.nip.io
             - name: ED25519_PRIVATE_KEY_PEM
               valueFrom:
                 secretKeyRef:
